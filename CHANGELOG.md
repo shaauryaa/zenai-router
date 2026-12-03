@@ -10,6 +10,8 @@
   blocks match `prompts/final/` word for word and that the footer numbers the report pages 1-6 (none on the cover).
 - README: Milestone 3 blind result, deliverables list and known limitations (E09, E06, E10, Q09); Milestone 2
   sections labelled as such; prompt version count, folder map and test count (339 passed) brought up to date.
+- Live app (https://zenai-campusdesk.streamlit.app) redeployed with the frozen M3 pipeline from branch m2-helpdesk
+  (identical to main).
 
 ## 2026-12-03 (Milestone 3)
 

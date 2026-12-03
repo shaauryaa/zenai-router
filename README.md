@@ -1,7 +1,8 @@
 # ZEN AI: Campus Helpdesk
 
-**Problem C1.** Bennett University students ask the same questions every day (fee refunds, scholarships, hostel
-rules, attendance, wifi) and the answers are spread across dozens of official PDFs owned by different offices.
+**Problem C1.** In our student survey (n = 71, Sept 2026), 61% didn't find the right place on the first try and 75%
+contacted 2 or more offices; the answers (fee refunds, scholarships, hostel rules, attendance, wifi) are spread
+across 25 official documents owned by six offices.
 ZEN AI Helpdesk answers a student's question **only from the official documents**, shows the exact sentence it used
 with the document, page and link, and when it cannot answer it **hands off**: it drafts a short email to the right
 office for the student to send.
@@ -40,8 +41,10 @@ card, privacy rule) -> search routed_fill8 -> P2 v2 -> quote check v2 -> P3 v2. 
 Milestone 2 copies are in `prompts/final/m2/`). Every M3 version, why it was tried and what it scored is in the M3
 summary at the top of [docs/iteration_log.md](docs/iteration_log.md): of seven M3 changes, three were kept (search
 routed_fill8, router v3.2, safety card without names) and four were rejected by keep rules written before their runs.
-The safety card shows roles and role mailboxes only. The live prototype link above was deployed with the Milestone 2
-pipeline and runs it until it is redeployed with the frozen M3 pipeline.
+The safety card shows roles and role mailboxes only.
+
+Live app: https://zenai-campusdesk.streamlit.app (runs the frozen M3 pipeline; deployed from branch m2-helpdesk,
+identical to main).
 
 ### Known limitations
 
