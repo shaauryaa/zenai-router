@@ -56,6 +56,15 @@
   (`m3_c3_seen_20261203-204610`), fresh2 13/18 (`m3_c3_fresh2_20261203-204854`), practice 12/15
   (`m3_c3_practice_20261203-205116`); 42 API calls. Keep rule not met: wrong answers on Q09 (a "yes" to a make-up exam)
   and F15 (90 days instead of 45). Not frozen, no tag, m3_eval.csv not run (docs/iteration_log.md, C3).
+- Daily usage counted per API key (`zenai/providers.py`: sha256 prefix of the key, 500 per key per day); today's
+  earlier 420 calls stay on the old key.
+- C3b, the last fix round (router P1 v3.3, P2 v2.1, safety card without names; keep rule written first): questions.csv
+  20/24, fresh2 11/18, practice 9/15 (`m3_c3b_*`); not kept. A re-check showed the new key reproduces the old key's
+  router replies.
+- **Milestone 3 frozen (tag `m3-final`)**: router P1 v3.2 + routed_fill8 + P2 v2 + quote check v2 + P3 v2, safety card
+  with roles and role mailboxes only. Measured in C3: 21/24, 13/18 (seen 34/42; M2 33/42), practice 12/15; known wrong
+  answers Q09 and F15. `prompts/final/` holds P1 v3.2, P2 v2, P3 v2 with headers; the M2 copies moved to
+  `prompts/final/m2/`. M3 summary table at the top of docs/iteration_log.md.
 - Fallback model: gemini-3-flash-preview answered a one-call test (25 s timeout) in 2.1 s and is now
   `fallback_chat_model`; gemini-3.8-flash was not called.
 

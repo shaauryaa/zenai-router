@@ -8,6 +8,23 @@ office for the student to send.
 
 **Prototype:** https://zenai-campusdesk.streamlit.app/
 
+## Milestone 3: frozen pipeline (tag `m3-final`)
+
+| Result (frozen M3 pipeline) | Number | Source |
+|---|---|---|
+| Seen sets (questions.csv 24 + fresh check 2, 18) | **34/42**: 21/24 and 13/18 (M2 pipeline: 33/42, 22/24 and 11/18) | `test-data/runs/m3_c3_seen_20261203-204610`, `m3_c3_fresh2_20261203-204854` |
+| M3 practice set (15, used for tuning) | **12/15** (M2 pipeline: 8/15 with the relabels) | `test-data/runs/m3_c3_practice_20261203-205116` |
+| Wrong answers shown on the seen sets | **2**: Q09 ("yes" to a make-up exam the rules do not allow), F15 (90 days from the 2019 handbook; the 2024 IT Policy says 45) | `docs/iteration_log.md`, C3 |
+| Held-out M3 evaluation set (12, baseline vs final) | run once on the frozen pipeline; scored by hand (blind A/B sheet) | `test-data/runs/m3_after_final_*` |
+
+Pipeline: router P1 v3.2 (memory of the last 2 turns, programme check, chitchat, incident "report" flag -> safety
+card, privacy rule) -> search routed_fill8 -> P2 v2 -> quote check v2 -> P3 v2. Prompts: `prompts/final/` (the
+Milestone 2 copies are in `prompts/final/m2/`). Every M3 version, why it was tried and what it scored is in the M3
+summary at the top of [docs/iteration_log.md](docs/iteration_log.md): of seven M3 changes, three were kept (search
+routed_fill8, router v3.2, safety card without names) and four were rejected by keep rules written before their runs.
+The safety card shows roles and role mailboxes only. The live prototype link above still runs the Milestone 2
+pipeline until it is redeployed.
+
 ## Features
 
 - **Every answer quotes its source.** An answer is shown only after code finds its quote in an official document;
@@ -64,7 +81,7 @@ can ask 20 questions.
 
 ```
 student message  (after a clarify, a short reply is joined to the previous question: clarify follow-up)
-  -> P1 router (LLM, prompts/final/P1_router.md = P1 v2)
+  -> P1 router (LLM; Milestone 2: P1 v2, kept in prompts/final/m2/; Milestone 3: prompts/final/P1_router.md = P1 v3.2)
        office, request type (info / needs_human / vague / not_campus), English search query, one entry per topic
   -> for each of the first two topics, on its own text (two topics; a third is listed in a note):
        safety report (STUDENT_SUPPORT + needs_human, or an English incident pattern) -> safety card + P3 draft

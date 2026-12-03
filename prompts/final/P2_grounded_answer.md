@@ -1,10 +1,24 @@
-# P2 grounded answer, FINAL = v2 (copy of prompts/v2/P2_grounded_answer.md)
+# P2 grounded answer, FINAL (Milestone 3) = v2 (unchanged since Milestone 2)
 
-P2 v5 (prompts/v5/P2_grounded_answer.md) was tried on 24 Nov and rejected (run test-data/runs/final_20261124-173053); FINAL stays v2 (from 24 Nov with search routed5_all3_prog and two topics).
+Version: P2 v2 (copy of prompts/v2/P2_grounded_answer.md; template 150 words).
+Purpose: answers one question only from the 8 retrieved sections and returns a JSON object with the answer, an exact
+quote, the document and page, or found=false.
+Used by: code/helpdesk/pipeline.py (answer_topic; it reads prompts/v2/P2_grounded_answer.md). Sent as one user
+message with `{question}` (the standalone question or the topic's own text) and `{sections}` filled in.
 
-Chosen after Milestone 2 step 4: with router P1 v2 and the 5+3 search, P2 v2 scored 22/24 final actions (run test-data/runs/step3_P1v2_search8_P2v2_20261122-192957) and P2 v4 21/24 (run test-data/runs/step4_P1v2_search8_P2v4_20261122-193227). In the final pipeline `{sections}` holds the 8 chunks from `kb_search.search_routed_plus_all(P1 v2 search_query, P1 v2 domain)`. No further tuning on test-data/questions.csv.
+Model and settings: gemini-3.5-flash-lite through the cached provider (code/zenai/providers.py), temperature 0,
+reasoning_effort minimal, JSON mode (`Provider.chat_json`). The app uses the "app" retry profile (fallback model
+gemini-3-flash-preview after two failed tries); every evaluation run uses "eval" (no fallback model).
+Frozen pipeline (Milestone 3, tag m3-final; `pipeline.FINAL`, config `m3`): P1 v3.2 -> search routed_fill8 -> P2 v2
+-> quote check v2 (code) -> P3 v2, two topics per message; safety card and refuse / clarify / chitchat texts are
+fixed code text (helpdesk/safety.py, helpdesk/handoff.py). Results: docs/iteration_log.md (M3 summary, C3).
+The Milestone 2 final copies are kept in prompts/final/m2/.
 
-Original v2 file below.
+Original file below.
+
+---
+
+# P2 grounded answer, v2 (JSON output)
 
 Settings:
 - Model: gemini-3.5-flash-lite through the cached provider (code/zenai/providers.py), temperature 0, reasoning_effort minimal

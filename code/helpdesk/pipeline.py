@@ -508,9 +508,10 @@ M3_C1 = {"router": "v3", "search": "routed_fill8", "p2": "v2", "p3": "v2", "topi
 M3_C1B = {"router": "v3.1", "search": "routed_fill8", "p2": "v2", "p3": "v2", "topics": 2}
 # M3 default after C1b failed its keep rule (F26 lost its safety card; docs/iteration_log.md): router P1 v2 again,
 # with the C1 search fix routed_fill8 (its recall result held), P2 v2, P3 v2. P1 v3 / v3.1 stay as m3_c1 / m3_c1b.
+# FROZEN Milestone 3 pipeline (tag m3-final; docs/iteration_log.md, M3 summary, C3 and C3b). History:
 # M3 default after C2 (docs/iteration_log.md, C2): the C2 keep rule failed on rule 2 (Q09: a new wrong "yes" from P2 v6),
 # and Part A's router check passed, so the default is router P1 v3.2 + routed_fill8 + P2 v2 + P3 v2. Not yet run end to
-# end. P2 v6 stays runnable as config m3_c2.
+# end (C3 measured it: m3_c3_*). P2 v6 stays runnable as config m3_c2; C3b (P1 v3.3 + P2 v2.1) as m3_c3b.
 FINAL = {"router": "v3.2", "search": "routed_fill8", "p2": "v2", "p3": "v2", "topics": 2}
 # Milestone 3 (C2): router P1 v3.2 (report flag -> safety path, privacy line) + P2 v6 (dated sections, newest document
 # wins, evidence first, full-sentence quote, programme rule); search and P3 as C1b.
