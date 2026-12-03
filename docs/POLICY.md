@@ -113,7 +113,9 @@ for themselves or for someone else.
 - The action is an immediate handoff to `STUDENT_SUPPORT`. No clarifying question first, no waiting for
 confidence, no advice from the model.
 - The student sees the helpline text **retrieved from `kb/STUDENT_SUPPORT`**, shown as a quote with its citation.
-ZEN AI never writes a phone number or advice from memory. If no helpline text is retrieved, the student is
+ZEN AI never writes a phone number or advice from memory. The card shows roles and role mailboxes only: the designation and the
+unredacted email or phone line of each contact, never a person's name (Milestone 3 C3b; the course guidelines ask
+for no real personal names in the demo or report). If no helpline text is retrieved, the student is
 told to contact the Student Support office directly and no number is shown.
 - A **general question about the policy** (“what is the anti-ragging policy?”, “how do I report harassment?”) is
 an ordinary `info` question, answered from `kb/STUDENT_SUPPORT` with citations.

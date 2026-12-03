@@ -129,3 +129,33 @@ def test_app_shows_older_doc_note_and_evidence(monkeypatch):
     assert note in html
     md = " ".join(m.value for m in at.markdown)
     assert "Evidence sections: #1 " in md and "in an evidence section" in md
+
+
+def test_p2_v2_1_is_v2_plus_dates_and_the_newest_document_rule_only():
+    v2, v21 = pipeline.load_template("v2"), pipeline.load_template("v2.1")
+    rule = ("- If two sections give different rules for the same thing, use the newest document (see its Date), and "
+            "say in one short sentence that an older document said otherwise.\n")
+    assert v21.replace(rule, "") == v2
+    assert pipeline.prompt_path("v2.1").parent.name == "v2_1"
+    assert "v2.1" in pipeline.DATED_VERSIONS and "v2.1" not in pipeline.EVIDENCE_VERSIONS
+    assert pipeline.CONFIGS["m3_c3b"] == {"router": "v3.3", "search": "routed_fill8", "p2": "v2.1", "p3": "v2",
+                                          "topics": 2}
+
+
+def test_m3_c3b_sends_dated_sections_and_parses_like_v2():
+    t = {"text": "password expiry?", "domain": "IT", "request_type": "info", "search_query": "password expiry",
+         "ask": "", "reason": "r"}
+    seen = []
+
+    def chat(messages):
+        seen.append(messages)
+        if len(seen) == 1:
+            return {"topics": [t]}
+        return {"found": False, "answer": "I couldn't find this in the official documents", "quote": "",
+                "doc_title": "", "page": "", "language": "en"}
+
+    fake = FakeProvider(chat_fn=chat)
+    out = pipeline.final_answer("password expiry?", fake, config=pipeline.CONFIGS["m3_c3b"])
+    assert seen[0][0]["content"] == router_v3.system_prompt("v3.3")
+    assert "| Date: " in seen[1][0]["content"] and "{programme}" not in seen[1][0]["content"]
+    assert out["action"] == "not_found" and out["p2"]["format_valid"] and "evidence" not in out["p2"]

@@ -286,3 +286,20 @@ def test_report_false_or_missing_keeps_the_old_behaviour():
     assert safety.trigger({"domain": "STUDENT_SUPPORT", "request_type": "needs_human"}, "x").startswith("safety")
     assert safety.trigger({"domain": "IT", "request_type": "info"}, "seniors are ragging me").startswith("safety")
     assert router_v3.TopicV3(text="q", domain="IT", request_type="info").report is False
+
+
+# ---- P1 v3.3 (C3b) ----
+
+def test_v3_3_within_720_words_quotes_the_programme_question_and_keeps_v3_2_rules():
+    tmpl = router_v3.template("v3.3")
+    flat = " ".join(tmpl.split())
+    assert router_v3.word_count("v3.3") <= 720
+    assert ('A topic needing an unknown programme is vague, with "ask": "Which programme are you in, for example '
+            'B.Tech CSE, BBA or MBA?".') in flat
+    assert "keeping the student's own key words such as make-up, password or attendance" in flat
+    v32 = " ".join(router_v3.template("v3.2").split())
+    for rule in ('"report" is true when the student describes something being done to them',
+                 "Asking for another person's record (marks, fees, attendance, contact details) is OUT_OF_SCOPE"):
+        assert rule in flat and rule in v32
+    examples = tmpl.lower().split("examples:")[1].split("reply with only")[0]
+    assert examples == router_v3.template("v3.2").lower().split("examples:")[1].split("reply with only")[0]

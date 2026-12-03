@@ -441,7 +441,8 @@ def contact_html(line: str) -> str:
 
 
 def safety_html(card: dict) -> str:
-    """The contacts: one block per section (bold name, then each person: name, designation, email), built from the
+    """The contacts: one block per section (bold name, then each contact: its role
+    and email; safety.py copies no personal names), built from the
     lines safety.py copied word for word from the KB file. No address is added or changed here."""
     sections: list[dict] = []
     for line in card.get("lines") or []:
@@ -449,7 +450,7 @@ def safety_html(card: dict) -> str:
             sections.append({"name": line[3:].strip(), "items": []})
         elif not sections:
             continue
-        elif line.startswith("### "):
+        elif line.startswith(("### ", "- **Designation:**")):  # a contact block starts with its role (no name)
             sections[-1]["items"].append(("person", [line]))
         elif line.startswith("- ") and sections[-1]["items"] and sections[-1]["items"][-1][0] == "person":
             sections[-1]["items"][-1][1].append(line)

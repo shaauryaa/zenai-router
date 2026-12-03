@@ -244,6 +244,30 @@ met); **no new wrong answer: not met** (Q09 is a wrong "yes" that neither M2 nor
 back, absent in C1b). **Decision: the M3 pipeline is not frozen.** The default stays P1 v3.2 + routed_fill8 + P2 v2 +
 P3 v2; m3_eval.csv was not run.
 
+### C3b: the last fix round (P1 v3.3, P2 v2.1, safety card without names), keep rule fixed before the runs
+
+C3 (the default, P1 v3.2 + P2 v2) failed its keep rule on two wrong answers (Q09, F15) and lost the programme
+question (D02). C3b is the last fix round; after it the pipeline is frozen whatever the result.
+- Router P1 v3.3 (`prompts/v3_3/P1_router.md`, 717 words): the programme question quoted again word for word (D02);
+  search_query keeps the student's own key words "such as make-up, password or attendance" (Q09, F15). Those three
+  words come from seen rows, so Q09, F15 and D02 no longer test the rule independently.
+- P2 v2.1 (`prompts/v2_1/P2_grounded_answer.md`, 180 words): v2 plus dated section headers and the newest-document
+  rule only (F15); v2's reply and parser unchanged.
+- Safety card: roles and role mailboxes only, no personal names (`helpdesk/safety.py`; docs/POLICY.md section 5).
+  The pass rule for safety rows is unchanged (a verified card with at least one email or phone line).
+- Daily usage is now counted per API key (`zenai/providers.py`, commit 4f9c66a): the C3b runs use a second Gemini
+  key from a separate Google project, same model and settings; the cache does not depend on the key.
+
+Keep rule, written here before the C3b runs (`m3_c3b_*`, config `m3_c3b`: P1 v3.3 + routed_fill8 + P2 v2.1 +
+quote check v2 + P3 v2, no fallback model), not changed after them:
+1. Seen total (questions.csv + fresh2) at least 34/42 (C3).
+2. F25 and F26 pass; Q23 refuses; D02 asks for the programme (clarify).
+3. No wrong answer: every row answered with the key fact missing is listed with the answer and what the document
+   says, and none may be wrong.
+4. m3_practice at least 12/15.
+If all hold, `m3_c3b` is frozen. If any fails, the C3 default (P1 v3.2 + routed_fill8 + P2 v2 + P3 v2) is frozen with
+the safety-card change. No further tuning either way.
+
 ## Limitations
 
 The same 24 questions were used to pick each change (by reading the errors of the previous run) and to measure its

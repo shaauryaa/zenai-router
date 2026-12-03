@@ -73,12 +73,14 @@ JSON_KEYS = ("found", "answer", "quote", "doc_title", "page", "language")
 # P2 v6 (Milestone 3 C2): dated sections, the router's programme, a first field "evidence" (section numbers) and an
 # optional "older_doc_note". Older versions keep their section format and parser.
 EVIDENCE_VERSIONS = ("v6",)
+# P2 versions whose sections carry the manifest date (v2.1 = v2 + dates + the newest-document rule, C3b).
+DATED_VERSIONS = ("v6", "v2.1")
 PROGRAMME_LINE = re.compile(r"^\{programme\}[ \t]*\r?\n", re.M)
 PROGRAMME_RULE = ("For a programme rule, use only a section from that programme's rulebook; if there is none, found "
                   "is false.")
 ROUTER_ACTIONS = {"not_campus": "refuse", "vague": "clarify", "needs_human": "handoff", "chitchat": "chitchat"}
-ROUTERS = ("v1", "v2", "v3", "v3.1", "v3.2")
-V3_ROUTERS = ("v3", "v3.1", "v3.2")  # helpdesk/router_v3.py: chat history, standalone, programme, chitchat
+ROUTERS = ("v1", "v2", "v3", "v3.1", "v3.2", "v3.3")
+V3_ROUTERS = ("v3", "v3.1", "v3.2", "v3.3")  # helpdesk/router_v3.py: chat history, standalone, programme, chitchat
 SEARCHES = ("route5", "routed5_all3", "routed5_all3_prog", "dual_prog", "routed_fill8")
 
 _PROVIDER: Provider | None = None
@@ -92,7 +94,7 @@ def default_provider() -> Provider:
 
 
 def prompt_path(version: str):
-    return PROMPTS / version / "P2_grounded_answer.md"
+    return PROMPTS / version.replace(".", "_") / "P2_grounded_answer.md"  # "v2.1" -> prompts/v2_1/
 
 
 def load_template(version: str) -> str:
@@ -460,7 +462,7 @@ def answer_topic(topic: dict, question: str, p2_version: str, provider, search: 
 
     # d. P2
     v6 = p2_version in EVIDENCE_VERSIONS
-    prompt = fill(load_template(p2_version), question, format_sections(hits, dated=v6),
+    prompt = fill(load_template(p2_version), question, format_sections(hits, dated=p2_version in DATED_VERSIONS),
                   (topic.get("programme") or "") if v6 else None)
     r["p2_prompt_sha256"] = hashlib.sha256(prompt.encode("utf-8")).hexdigest()
     messages = [{"role": "user", "content": prompt}]
@@ -513,7 +515,10 @@ FINAL = {"router": "v3.2", "search": "routed_fill8", "p2": "v2", "p3": "v2", "to
 # Milestone 3 (C2): router P1 v3.2 (report flag -> safety path, privacy line) + P2 v6 (dated sections, newest document
 # wins, evidence first, full-sentence quote, programme rule); search and P3 as C1b.
 M3_C2 = {"router": "v3.2", "search": "routed_fill8", "p2": "v6", "p3": "v2", "topics": 2}
-CONFIGS = {"m2": M2_FINAL, "m3_c1": M3_C1, "m3_c1b": M3_C1B, "m3_c2": M3_C2, "m3": FINAL}
+# Milestone 3 (C3b, the last fix round): router P1 v3.3 (programme question quoted again, search_query keeps the
+# student's key words) + P2 v2.1 (v2 + dated sections + newest-document rule); search and P3 as before.
+M3_C3B = {"router": "v3.3", "search": "routed_fill8", "p2": "v2.1", "p3": "v2", "topics": 2}
+CONFIGS = {"m2": M2_FINAL, "m3_c1": M3_C1, "m3_c1b": M3_C1B, "m3_c2": M3_C2, "m3_c3b": M3_C3B, "m3": FINAL}
 # The 22 Nov final pipeline as re-scored from the cache in sprint S1 (one topic, old search, P2 v2).
 S1_FINAL = {"router": "v2", "search": "routed5_all3", "p2": "v2", "p3": "v2", "topics": 1}
 

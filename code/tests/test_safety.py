@@ -23,6 +23,7 @@ def test_card_lines_are_word_for_word_from_the_contacts_file():
     _, body = read_document(safety.CONTACTS_FILE)
     present = {line.strip() for line in body.splitlines()}
     assert c["verified"] and c["lines"]
+    assert not any(x.startswith("### ") for x in c["lines"])  # roles and mailboxes only, no personal names
     assert all(line in present for line in c["lines"])
     assert sum("@" in line for line in c["lines"]) >= 2  # one anti-ragging, one harassment address
     assert not any("removed]" in line for line in c["lines"])  # redacted lines are never shown

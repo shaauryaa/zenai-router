@@ -24,7 +24,8 @@ from zenai.providers import JSONParseError
 TEMPLATE_MARKER = "<!-- TEMPLATE -->"
 PROMPT_FILE = PROMPTS / "v3" / "P1_router.md"
 PROMPT_FILES = {"v3": PROMPT_FILE, "v3.1": PROMPTS / "v3_1" / "P1_router.md",
-                "v3.2": PROMPTS / "v3_2" / "P1_router.md"}  # same code, three templates
+                "v3.2": PROMPTS / "v3_2" / "P1_router.md",
+                "v3.3": PROMPTS / "v3_3" / "P1_router.md"}  # same code, four templates
 
 DomainV3 = Literal["IT", "FEES", "ACADEMICS", "HOSTEL", "CAMPUS_SERVICES", "STUDENT_SUPPORT", "OUT_OF_SCOPE"]
 RequestTypeV3 = Literal["info", "needs_human", "vague", "not_campus", "chitchat"]

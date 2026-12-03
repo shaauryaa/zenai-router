@@ -14,7 +14,8 @@ caught by trigger a (the router) or not at all.
 
 The student first sees a fixed card: CARD_INTRO, then lines copied word for word from CONTACTS_FILE (card_lines:
 from each CARD_SECTIONS section, its lines before the first person, and every person block that has a contact line
-that is not redacted, keeping the block's heading, designation and unredacted contact lines; a lead-in line ending
+that is not redacted, keeping the block's designation (the role) and unredacted contact lines but not its heading,
+which is the person's name (Milestone 3 C3b: the card shows roles and role mailboxes only, no personal names); a lead-in line ending
 in "reach out to:**" only if such a person follows), the document's title and path as the source, and
 CARD_FALLBACK. If no contact line is found, the card is only CARD_FALLBACK: no address or number is ever written from
 memory. Then the P3 draft to the Student Support office (helpdesk/handoff.py).
@@ -29,7 +30,7 @@ from zenai.paths import KB
 CONTACTS_FILE = KB / "STUDENT_SUPPORT" / "anti-ragging-and-sexual-harassment-contacts.md"
 OFFICE = "STUDENT_SUPPORT"
 CARD_SECTIONS = ("Anti Ragging Committee", "Policy Against Sexual Harassment")  # "## " headings in CONTACTS_FILE
-CARD_INTRO = ("This sounds serious. You can contact these people at Bennett University directly. "
+CARD_INTRO = ("This sounds serious. You can contact these offices at Bennett University directly. "
               "The contacts below are copied from the official list:")
 CARD_FALLBACK = "You can also contact the Student Support office directly."
 
@@ -73,7 +74,7 @@ def card_lines(body: str) -> list[str]:
         if block and any(is_contact(x) for x in block):
             out.extend(lead)
             lead.clear()
-            out.extend(x for x in block if x.startswith(("### ", "- **Designation:**")) or is_contact(x))
+            out.extend(x for x in block if x.startswith("- **Designation:**") or is_contact(x))
         block.clear()
 
     for raw in body.splitlines():
