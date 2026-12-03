@@ -2,8 +2,8 @@
 
 Needs the `markdown` and `pypdf` packages and a local Chrome or Edge. No network, no API calls.
 Usage (from the repo root): python docs/report/render.py
-The HTML is a temporary build file and is deleted after printing. Checks after rendering: page count (cover + at most 6), and that each prompt block in the PDF's HTML equals the
-template text in prompts/final/ word for word.
+The HTML is a temporary build file and is deleted after printing. Checks after rendering: page count (cover + at most 6), and that each prompt block in the PDF's HTML has the same words, in
+the same order, as the template text in prompts/final/ (line breaks inside a sentence are joined for print).
 """
 import html
 import pathlib
@@ -52,7 +52,7 @@ table.ps td { font-size: 9.5pt; }
 table.ev td:nth-child(4), table.ev td:nth-child(5), table.ev td:nth-child(6) { white-space: nowrap; }
 table.ch { table-layout: fixed; }
 table.ev, table.ch { break-before: page; page-break-before: always; }
-pre.prompt { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 9pt; line-height: 1.0;
+pre.prompt { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 9pt; line-height: 1.1;
        white-space: pre-wrap; word-wrap: break-word; background: #f6f6f6; border: 1px solid #ccc;
        padding: 2pt 4pt; margin: 0 0 3pt; }
 .cover { padding-top: 1.2cm; }
@@ -65,6 +65,7 @@ table.kr td { padding: 4pt 6pt; border-bottom: 1px solid #d5e3ef; font-size: 11p
 table.kr td.big { font-size: 15pt; font-weight: bold; color: #1f4f7a; white-space: nowrap; width: 4.2cm; }
 .pb { break-after: page; page-break-after: always; }
 .diagram svg { width: 100%; height: auto; display: block; }
+.under { font-size: 10pt; color: #333; margin: 5pt 0 0 2pt; }
 .caption { font-size: 9.5pt; color: #444; margin: 0 0 3pt; }
 .two { display: flex; gap: 8pt; align-items: flex-start; break-inside: avoid; page-break-inside: avoid; }
 .two table { width: auto; flex: 1; }
@@ -86,9 +87,10 @@ def check_prompts(page: str) -> None:
     for block, name in zip(blocks, files):
         src = (ROOT / "prompts" / "final" / name).read_text(encoding="utf-8")
         tpl = src.split("<!-- TEMPLATE -->\n", 1)[1].rstrip("\n")
-        if html.unescape(block) != tpl:
+        # Line breaks inside a sentence are joined for print, so compare the word sequence.
+        if html.unescape(block).split() != tpl.split():
             sys.exit(f"prompt text differs from prompts/final/{name}")
-    print("prompt text: P1, P2, P3 verbatim")
+    print("prompt text: P1, P2, P3 word for word")
 
 
 def main() -> None:
