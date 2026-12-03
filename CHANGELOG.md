@@ -1,5 +1,16 @@
 # Changelog
 
+## 2026-12-04 (Milestone 3 evaluation and report)
+
+- Blind scores for the 12-question evaluation set filled in by a team member (`review/m3_blind/scores.csv`), then the
+  A/B key was revealed (the key file stays out of git). Results in `docs/m3_evaluation.md`: Final 8.3 vs M1 baseline
+  6.6 out of 10, 9 wins, 1 tie, 2 losses; Source 5.2 -> 7.9. Automatic label check: M2 7/12, Final 7/12.
+- Milestone 3 report `docs/report/PE-B81-26_B81-93.pdf` (cover + 6 pages, A4), rendered from
+  `docs/report/m3_report.md` by `docs/report/render.py` (no API calls). The renderer checks that the three prompt
+  blocks match `prompts/final/` word for word and that the footer numbers the report pages 1-6 (none on the cover).
+- README: Milestone 3 blind result, deliverables list and known limitations (E09, E06, E10, Q09); Milestone 2
+  sections labelled as such; prompt version count, folder map and test count (339 passed) brought up to date.
+
 ## 2026-12-03 (Milestone 3)
 
 - The three C0 run folders (`test-data/runs/m3_before_baseline_20261203-170920`, `m3_before_m2final_20261203-171018`,
