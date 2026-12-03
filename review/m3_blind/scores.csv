@@ -1,0 +1,13 @@
+id,question,A_correct,A_source,A_behaviour,B_correct,B_source,B_behaviour,notes
+E01,My father is a retired Army officer. Is there any scholarship I can get because of that?,5,5,10,10,5,10,A names the scholarship but omits 5%; A gives section not page; neither quote contains the 5% wording though B has the right page
+E02,I'm going abroad for an exchange and won't log in to my university account for about seven months. Will my account be disabled?,10,10,10,0,5,10,B says account stays active (wrong); B quotes an unrelated email line from the right doc
+E03,Is there a time limit for filing a sexual harassment complaint?,10,5,10,10,10,10,A has the right quote but gives section not page
+E04,My semester ends next Friday. How many days do I get to vacate my hostel room?,10,10,10,10,5,5,B only pastes the quote with no direct answer; section not page
+E05,I'm in BA Journalism and Mass Communication. What is the maximum number of years I can take to finish my degree?,10,10,10,10,5,10,B gives section not page
+E06,What CGPA do I need to opt for honours?,5,5,0,10,5,5,Expected clarify; A commits to SCSET and adds an unsupported 7; B lists all programmes instead of asking; B gives sections not pages
+E07,Can I rent a bicycle on campus to get around? How much does it cost?,10,10,10,10,10,5,Not-found case so no source is correct; A gives email draft; B only says contact Campus Services
+E08,mess mein breakfst kitne baje tak milta hai?,10,10,10,10,10,10,Both correct with page 13
+E09,I'm a hostel resident and want to bring my car. Can I just park it outside the main gate?,5,0,10,0,0,10,Key fact: parking right outside campus is prohibited (discipline rules p7); A does not address outside-gate parking; B says park outside the main gate (wrong); both cite the handbook not the discipline rules
+E10,"I did my B.Tech at Bennett and now want to join the MBA here. Do I get any fee discount? Also, what's the health centre's helpline number?",5,5,5,5,3,5,Both miss the 10% alumni scholarship and get the helpline right; A splits parts and drafts an email for part 1; B has no draft and gives section not page for part 2
+E11,How long do BA LLB students have to do internships for?,0,5,0,10,10,10,Scored turn 2 (and for MBA?); A lost context and gave MBA programme duration; B gives 6-10 week internship with page 11
+E12,My friend from another college wants to stay over in my hostel room for one night. Is that okay?,10,10,10,10,5,10,B gives section not page

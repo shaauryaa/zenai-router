@@ -8,6 +8,51 @@ office for the student to send.
 
 **Prototype:** https://zenai-campusdesk.streamlit.app/
 
+## Milestone 3: frozen pipeline (tag `m3-final`)
+
+**Blind evaluation on 12 held-out questions** (E01-E12, none used for tuning): the frozen M3 pipeline scored
+**8.3 out of 10** against **6.6** for the M1 baseline (same model and settings), with **9 wins, 1 tie and 2 losses**.
+The biggest gain is in Source: **5.2 -> 7.9**. Per-question scores, the method and the cases Final still gets wrong:
+[docs/m3_evaluation.md](docs/m3_evaluation.md).
+
+### Milestone 3 deliverables
+
+- Report: [docs/report/PE-B81-26_B81-93.pdf](docs/report/PE-B81-26_B81-93.pdf) (source
+  [docs/report/m3_report.md](docs/report/m3_report.md), rendered with `python docs/report/render.py`)
+- Final prompts: [prompts/final/](prompts/final/) (P1 router v3.2, P2 grounded answer v2, P3 handoff v2)
+- Iteration log: [docs/iteration_log.md](docs/iteration_log.md) (M3 summary table at the top)
+- Evaluation: [docs/m3_evaluation.md](docs/m3_evaluation.md) (blind A/B scores, M1 baseline vs final)
+- Test data: [test-data/](test-data/) (question sets with labels, including `m3_eval.csv` and `m3_practice.csv`;
+  every recorded run in `test-data/runs/`)
+
+### Results
+
+| Result (frozen M3 pipeline) | Number | Source |
+|---|---|---|
+| Seen sets (questions.csv 24 + fresh check 2, 18) | **34/42**: 21/24 and 13/18 (M2 pipeline: 33/42, 22/24 and 11/18) | `test-data/runs/m3_c3_seen_20261203-204610`, `m3_c3_fresh2_20261203-204854` |
+| M3 practice set (15, used for tuning) | **12/15** (M2 pipeline: 8/15 with the relabels) | `test-data/runs/m3_c3_practice_20261203-205116` |
+| Wrong answers shown on the seen sets | **2**: Q09 ("yes" to a make-up exam the rules do not allow), F15 (90 days from the 2019 handbook; the 2024 IT Policy says 45) | `docs/iteration_log.md`, C3 |
+| Held-out M3 evaluation set (12, blind A/B, M1 baseline vs final) | **8.3 vs 6.6** out of 10; 9 wins, 1 tie, 2 losses | [docs/m3_evaluation.md](docs/m3_evaluation.md); runs `test-data/runs/m3_after_final_20261204-003852`, `m3_before_baseline_20261203-170920` |
+| Software tests | **339 passed** | `cd code && pytest -q` |
+
+Pipeline: router P1 v3.2 (memory of the last 2 turns, programme check, chitchat, incident "report" flag -> safety
+card, privacy rule) -> search routed_fill8 -> P2 v2 -> quote check v2 -> P3 v2. Prompts: `prompts/final/` (the
+Milestone 2 copies are in `prompts/final/m2/`). Every M3 version, why it was tried and what it scored is in the M3
+summary at the top of [docs/iteration_log.md](docs/iteration_log.md): of seven M3 changes, three were kept (search
+routed_fill8, router v3.2, safety card without names) and four were rejected by keep rules written before their runs.
+The safety card shows roles and role mailboxes only. The live prototype link above was deployed with the Milestone 2
+pipeline and runs it until it is redeployed with the frozen M3 pipeline.
+
+### Known limitations
+
+Short list; each with its fix in report Section 6 ([docs/report/m3_report.md](docs/report/m3_report.md), "6. Known
+limitations and next fixes").
+
+- **E09, conflicting documents:** followed the 2019 handbook over the 2024 Discipline Rules p7 (same cause as F15).
+- **E06, programme not asked:** applied one programme's honours rule to everyone, with an unsupported "7".
+- **E10, second fact missed:** the 10% Alumni Scholarship (Scholarship Policy p3) was not found.
+- **Q09, quote answers a nearby question:** "yes" to a make-up exam the rules do not allow.
+
 ## Features
 
 - **Every answer quotes its source.** An answer is shown only after code finds its quote in an official document;
@@ -21,7 +66,7 @@ office for the student to send.
 - **"How ZEN AI decided"** panel: router output, retrieved sections, raw answer JSON and the quote check, per answer.
 - Chat interface with suggestion cards and office shortcuts; no login, no chats stored.
 
-## Results at a glance
+## Results at a glance (Milestone 2)
 
 | Result | Number | Source |
 |---|---|---|
@@ -64,13 +109,15 @@ can ask 20 questions.
 
 ```
 student message  (after a clarify, a short reply is joined to the previous question: clarify follow-up)
-  -> P1 router (LLM, prompts/final/P1_router.md = P1 v2)
+  -> P1 router (LLM; Milestone 2: P1 v2, kept in prompts/final/m2/; Milestone 3: prompts/final/P1_router.md = P1 v3.2)
        office, request type (info / needs_human / vague / not_campus), English search query, one entry per topic
   -> for each of the first two topics, on its own text (two topics; a third is listed in a note):
        safety report (STUDENT_SUPPORT + needs_human, or an English incident pattern) -> safety card + P3 draft
        not_campus -> refuse (fixed text)   vague or empty -> clarify (fixed text)   needs_human -> handoff
   -> programme-aware search (code, BM25 over code/kb/): top 5 sections from the routed office's folder (for an
        ACADEMICS question naming a programme, only from that programme's rules file) + top 3 from all folders
+       (Milestone 3, routed_fill8: CAMPUS_SERVICES also searches the HOSTEL folder; always 8 sections, the gap
+       filled from all folders)
   -> P2 grounded answer (LLM, prompts/final/P2_grounded_answer.md = P2 v2)
        JSON {found, answer, quote, doc_title, page, language}, using only the retrieved sections
   -> quote check v2 (code, no LLM): exact (after removing ** and OCR line-end hyphens, whitespace and case) or
@@ -82,13 +129,14 @@ student message  (after a clarify, a short reply is joined to the previous quest
 
 The safety card is fixed text plus lines copied word for word from
 `code/kb/STUDENT_SUPPORT/anti-ragging-and-sexual-harassment-contacts.md` (no LLM writes a phone number or email). The
-prompt chain has 9 saved prompt versions (P1 v1, v2; P2 v1 to v5; P3 v1, v2); see [docs/iteration_log.md](docs/iteration_log.md).
+prompt chain has 15 saved prompt versions (P1 v1, v2, v3, v3.1, v3.2, v3.3; P2 v1, v2, v2.1, v3, v4, v5, v6; P3 v1,
+v2); see [docs/iteration_log.md](docs/iteration_log.md).
 
 Model: `gemini-3.5-flash-lite`, temperature 0. Every LLM call goes through one cached, rate-limited client
 (`code/zenai/providers.py`), so re-running a test costs no API calls and gives the same output. Office email
 addresses in drafts are demo addresses on the reserved `zenai-demo.example` domain; the app never sends email.
 
-## Results
+## Results (Milestone 2)
 
 All numbers come from saved runs in `test-data/runs/`. Three question sets:
 
@@ -137,10 +185,11 @@ separate wrong answers from incomplete ones. The run was retried once: the first
 
 How each prompt version and pipeline step moved these numbers is in [docs/iteration_log.md](docs/iteration_log.md).
 
-## Roadmap (Milestone 3)
+## Roadmap written at Milestone 2
 
 Each item comes from a measured failure in the runs above (error analysis: [docs/iteration_log.md](docs/iteration_log.md),
-"Error analysis: fresh check 2"). None is built yet; the pipeline stays frozen at tag `m2-final-24nov`.
+"Error analysis: fresh check 2"). It was written at the Milestone 2 freeze (tag `m2-final-24nov`); what Milestone 3
+tried from it, and what was kept, is in the M3 summary at the top of [docs/iteration_log.md](docs/iteration_log.md).
 
 - **Prefer the newest official document when two documents conflict** (F15): rank retrieved sections by the document
   date in `INDEX.md`, so the 2024 IT Policy (45 days) wins over the 2019-20 handbook (90 days). A verified quote proves
@@ -188,9 +237,9 @@ For Streamlit Community Cloud the key goes in the app's secrets as `GEMINI_API_K
 
 | Folder | What is in it |
 |---|---|
-| `code/` | All code. `app.py` (Streamlit app), `helpdesk/` (pipeline, router P1 v2, search, P3 handoff, scorers, `final_test.py`), `kb/` (the official documents as Markdown, one folder per office, with an `INDEX.md` each), `zenai/` (cached LLM client and the earlier router), `config/` (offices and demo mailboxes), `tests/` |
-| `prompts/` | Every prompt version with its settings and the reason for each change: `v1/` to `v5/`, and `final/` (P1 router, P2 grounded answer, P3 handoff) |
-| `test-data/` | `questions.csv` (the 24 test questions with expected action, document, page and key fact), `final_test_table.csv/.md` (24 Nov; `_22nov` the earlier table), `fresh_questions.csv` and `fresh_check.md` (fresh check 1), `fresh2_questions.csv` and `fresh2_check.md` (fresh check 2, 18 unseen questions), `runs/` (one folder per recorded run: outputs, scorecard, settings), `kb_manifest.csv` (every document and its source) |
-| `docs/` | `M2_PE-B81-26_ZENAIHelpdesk.pdf` (Milestone 2 document), `codingwoofs_BMC.pdf` (Business Model Canvas), `diagrams/` (the five design diagrams and `draw_diagrams.py`), `iteration_log.md` (prompt iterations and errors), `POLICY.md` (routing rules), `RETRIEVAL.md`, `API.md` |
+| `code/` | All code. `app.py` (Streamlit app), `helpdesk/` (pipeline, routers P1 v2 and v3.x, search, P3 handoff, scorers, `final_test.py`), `kb/` (the official documents as Markdown, one folder per office, with an `INDEX.md` each), `zenai/` (cached LLM client and the earlier router), `config/` (offices and demo mailboxes), `tests/` |
+| `prompts/` | Every prompt version with its settings and the reason for each change: `v0/` to `v6/` (plus `v2_1/`, `v3_1/`, `v3_2/`, `v3_3/`), and `final/` (the Milestone 3 P1 router, P2 grounded answer, P3 handoff; the Milestone 2 copies in `final/m2/`) |
+| `test-data/` | `questions.csv` (the 24 test questions with expected action, document, page and key fact), `final_test_table.csv/.md` (24 Nov; `_22nov` the earlier table), `fresh_questions.csv` and `fresh_check.md` (fresh check 1), `fresh2_questions.csv` and `fresh2_check.md` (fresh check 2, 18 unseen questions), `m3_practice.csv` (M3 tuning set, 15) and `m3_eval.csv` (M3 held-out evaluation set, 12), `runs/` (one folder per recorded run: outputs, scorecard, settings), `kb_manifest.csv` (every document and its source) |
+| `docs/` | `report/` (Milestone 3 report: PDF, Markdown source, `render.py`), `m3_evaluation.md` (Milestone 3 blind evaluation), `M2_PE-B81-26_ZENAIHelpdesk.pdf` (Milestone 2 document), `codingwoofs_BMC.pdf` (Business Model Canvas), `diagrams/` (the five design diagrams and `draw_diagrams.py`), `iteration_log.md` (prompt iterations and errors), `POLICY.md` (routing rules), `RETRIEVAL.md`, `API.md` |
 
 Builds on our earlier routing prototype (Sept to Oct 2026); its code and results are kept in code/ and test-data/results/.

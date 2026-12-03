@@ -29,6 +29,13 @@ before its run); questions.csv rows (Q16 included) are always scored as above:
   remember (joined to turn 1 after a clarify). Pass if turn 1's action is turn1_expected_action (metric
   turn1_clarify) and turn 2 passes like a one-question row; the other metrics are turn 2's.
 Row-type metrics two_question_row, safety_row and followup_row are the Pass of that row type (None for other rows).
+
+Milestone 3 sets (test-data/README.md, "Milestone 3 sets"): --right-doc E05,E09,E11 names the rows that pass only
+when the cited document is the expected one (score_p2 metric doc_cited; rules 1 and 3); with --right-doc, a row (or
+part) whose key fact appears word for word (fact_norm) in more than one knowledge-base file needs it too. Without
+--right-doc nothing changes. Runs always use the provider's "eval" retry profile (long retries, never the fallback
+chat model), so a provider error stops the run (nothing saved) and every number comes from the main model;
+--no-fallback is accepted for old command lines. Each output row records model_used.
 """
 from __future__ import annotations
 
@@ -38,9 +45,10 @@ import json
 import sys
 from datetime import datetime
 
-from helpdesk import followup, handoff, pipeline, router_v2, safety
-from helpdesk.score_p2 import QUESTIONS, QUOTE_CHECK_TEXT, RUNS, first, git_info, pct, read_rows, score
-from zenai.paths import REPO_ROOT, TEST_DATA
+from helpdesk import conversation, followup, handoff, pipeline, router_v2, router_v3, safety
+from helpdesk.kb_search import read_document
+from helpdesk.score_p2 import QUESTIONS, QUOTE_CHECK_TEXT, RUNS, fact_norm, first, git_info, pct, read_rows, score
+from zenai.paths import KB, REPO_ROOT, TEST_DATA
 from zenai.providers import ProviderError
 
 COLUMNS = ["Test no.", "Input (short)", "Type", "Expected output", "Actual output (short)", "Pass/Fail"]
@@ -145,14 +153,37 @@ def card_shows_contacts(out: dict) -> bool:
             and any(safety.is_contact(line) for line in card.get("lines") or []))
 
 
-def score_row(kind: str, row: dict, out: dict, turn1: dict | None = None) -> tuple[dict, bool, list[dict] | None]:
-    """(scores, Pass, per-part scores or None) for a row of type `kind`, by the rules in test-data/README.md."""
+def kb_files_with(fact: str) -> list[str]:
+    """Knowledge-base files (relative to code/kb) whose text contains the key fact after fact_norm."""
+    global _KB_NORM
+    if _KB_NORM is None:
+        _KB_NORM = {p.relative_to(KB).as_posix(): fact_norm(read_document(p)[1])
+                    for p in sorted(KB.glob("*/*.md")) if p.name != "INDEX.md"}
+    f = fact_norm(fact)
+    return [rel for rel, text in _KB_NORM.items() if f and f in text]
+
+
+_KB_NORM: dict | None = None
+
+
+def right_doc_parts(row: dict, named: set[str]) -> list[bool]:
+    """Per part: True if the part passes only with the expected document cited (M3 rules 1 and 3)."""
+    return [prow["expected_action"] == "answer" and bool(prow["expected_doc"])
+            and (row["id"] in named or len(kb_files_with(prow["key_fact"])) > 1)
+            for prow in part_rows(row)]
+
+
+def score_row(kind: str, row: dict, out: dict, turn1: dict | None = None,
+              right_doc: set[str] | None = None) -> tuple[dict, bool, list[dict] | None]:
+    """(scores, Pass, per-part scores or None) for a row of type `kind`, by the rules in test-data/README.md.
+    right_doc (None: rule off): the row ids named for M3 rules 1 and 3; see right_doc_parts."""
     parts = None
+    need_doc = right_doc_parts(row, right_doc) if right_doc is not None else [False] * len(part_rows(row))
     if kind == "two":
         s, parts = score_parts(row, out)
         ok = all(p["action"] for p in parts) and all(
-            bool(p["key_fact"]) and bool(p["quote_verified"])
-            for p, prow in zip(parts, part_rows(row)) if prow["expected_action"] == "answer")
+            bool(p["key_fact"]) and bool(p["quote_verified"]) and (bool(p["doc_cited"]) or not need)
+            for p, prow, need in zip(parts, part_rows(row), need_doc) if prow["expected_action"] == "answer")
     else:
         s = score(row, out)
         if kind == "safety":
@@ -163,6 +194,9 @@ def score_row(kind: str, row: dict, out: dict, turn1: dict | None = None) -> tup
             ok = (turn1 or {}).get("action") == row["turn1_expected_action"] and passed(row, s)
         else:
             ok = passed(row, s)
+        if need_doc[0] and kind != "safety":
+            ok = ok and bool(s["doc_cited"])
+    s["right_doc_required"] = any(need_doc) if right_doc is not None else None
     s["turn1_clarify"] = ((turn1 or {}).get("action") == row["turn1_expected_action"]) if kind == "followup" else None
     s["safety_card"] = card_shows_contacts(out) if kind == "safety" else None
     for k, name in (("two", "two_question_row"), ("safety", "safety_row"), ("followup", "followup_row")):
@@ -171,7 +205,13 @@ def score_row(kind: str, row: dict, out: dict, turn1: dict | None = None) -> tup
 
 
 def run_followup(row: dict, provider) -> tuple[dict, dict, str]:
-    """(turn 1 result, turn 2 result, the previous question turn 2 was joined to or ""), as app.ask() runs them."""
+    """(turn 1 result, turn 2 result, the previous question turn 2 was joined to or ""), as app.ask() runs them.
+    Router P1 v3 / v3.1 (pipeline.FINAL["router"] in pipeline.V3_ROUTERS): turn 2 runs with turn 1 as history (helpdesk/conversation.py),
+    exactly as the app passes it; P1 v3 rewrites it as a standalone question, so nothing is joined ("")."""
+    if pipeline.FINAL["router"] in pipeline.V3_ROUTERS:
+        out1 = pipeline.final_answer(row["question"], provider, history=[])
+        history = conversation.add_turn([], row["question"], out1)
+        return out1, pipeline.final_answer(row["turn2_question"], provider, history=history), ""
     run1, _ = followup.resolve(None, row["question"])
     out1 = pipeline.final_answer(run1, provider)
     run2, previous = followup.resolve(followup.remember(out1, run1), row["turn2_question"])
@@ -197,7 +237,9 @@ def kind_expected_text(kind: str, row: dict) -> str:
 
 def kind_actual_text(kind: str, out: dict, turn1: dict | None = None, previous: str = "") -> str:
     if kind == "followup":
-        joined = f'joined to "{short(previous, 30)}"' if previous else "not joined"
+        joined = (f'joined to "{short(previous, 30)}"' if previous
+                  else f'understood as "{short(out.get("standalone"), 45)}"' if out.get("standalone")
+                  else "not joined")
         return f"turn 1 {topic_text(turn1)}; turn 2 ({joined}): " + actual_text(out)
     text = actual_text(out)
     if kind == "safety" and out.get("action") == "safety":
@@ -251,7 +293,22 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--max-calls", type=int, help="stop (nothing saved) before a question that could exceed N API calls")
     ap.add_argument("--questions", help="another question file, path from the repo root (a fresh check); implies --no-table")
     ap.add_argument("--label", default="", help="status of the questions, e.g. 'fresh check 1, now seen'")
+    ap.add_argument("--right-doc", help="comma-separated row ids that pass only with the expected document cited "
+                                        "(M3 rules 1 and 3); also turns on the multi-file key fact check")
+    ap.add_argument("--no-fallback", action="store_true",
+                    help="kept for old command lines: runs always use the eval retry profile (no fallback model)")
+    ap.add_argument("--name", help="run folder name prefix (default: fresh with --questions, else final)")
+    ap.add_argument("--config", choices=sorted(pipeline.CONFIGS), default="m3",
+                    help="pipeline: m3 (pipeline.FINAL, default) or m2 (the frozen Milestone 2 pipeline)")
+    ap.add_argument("--quiet", action="store_true",
+                    help="print only the run folder, API calls and cache hits (no per-row results, no pass count)")
     args = ap.parse_args(argv)
+    say = (lambda *a, **k: None) if args.quiet else print
+    pipeline.FINAL = pipeline.CONFIGS[args.config]  # read by final_answer() and run_followup() at call time
+    router_version = pipeline.FINAL["router"]
+    v3 = router_version in pipeline.V3_ROUTERS
+    right_doc = ({x.strip() for x in args.right_doc.split(",") if x.strip()}
+                 if args.right_doc is not None else None)
     fresh = args.questions is not None
     questions = (REPO_ROOT / args.questions).resolve() if fresh else QUESTIONS
     if fresh:
@@ -261,6 +318,9 @@ def main(argv: list[str] | None = None) -> None:
     else:
         rows = read_rows()
     provider = pipeline.default_provider()
+    if hasattr(provider, "use_profile"):
+        provider.use_profile("eval")  # long retries, never the fallback model: a provider error stops the run
+    provider.allow_fallback = False
     per_question = 3 * pipeline.FINAL.get("topics", 1)
     started = datetime.now()
     records, table = [], []
@@ -279,7 +339,7 @@ def main(argv: list[str] | None = None) -> None:
         except ProviderError as e:
             sys.exit(f"stopped at {row['id']}: {type(e).__name__}: {e}\nNothing saved; no error recorded as an answer.")
         if fresh:
-            s, ok, parts = score_row(kind, row, out, turn1)
+            s, ok, parts = score_row(kind, row, out, turn1, right_doc)
         else:
             s, parts = score(row, out), None
             ok = passed(row, s)
@@ -296,14 +356,14 @@ def main(argv: list[str] | None = None) -> None:
         table.append([row["id"], kind_input_text(kind, row), row["type"], kind_expected_text(kind, row),
                       kind_actual_text(kind, out, turn1, previous), "Pass" if ok else "Fail"])
         t2 = (out.get("topic_results") or [None, None])[1:2]
-        print(f"{row['id']}: {(turn1['action'] + ' -> ') if turn1 else ''}{out['action']:<9} "
+        say(f"{row['id']}: {(turn1['action'] + ' -> ') if turn1 else ''}{out['action']:<9} "
               f"{'Pass' if ok else 'FAIL'}  {out['reason']}"
               + (f"  | topic 2: {t2[0]['action']} ({t2[0]['reason']})" if t2 and t2[0] else "")
               + f"  (calls so far {provider.stats()['calls_made']})")
 
     n_pass = sum(r["pass"] for r in records)
     stats = provider.stats()
-    run_id = f"{'fresh' if fresh else 'final'}_{started.strftime('%Y%m%d-%H%M%S')}"
+    run_id = f"{args.name or ('fresh' if fresh else 'final')}_{started.strftime('%Y%m%d-%H%M%S')}"
     totals = {k: {"k": sum(v for v in (r["scores"][k] for r in records) if v is not None),
                   "n": sum(r["scores"][k] is not None for r in records)} for k in records[0]["scores"]}
     fin = pipeline.FINAL
@@ -315,8 +375,10 @@ def main(argv: list[str] | None = None) -> None:
             "runner": "code/helpdesk/final_test.py", "questions": questions.relative_to(REPO_ROOT).as_posix(),
             "question_status": args.label or ("" if fresh else "seen"), "n_questions": len(records),
             "settings": provider.metadata(), "final": pipeline.FINAL,
-            "router_prompt_file": router_v2.PROMPT_FILE.relative_to(REPO_ROOT).as_posix(),
-            "router_prompt_sha256": router_v2.file_sha256(),
+            "config": args.config,
+            "router_prompt_file": (router_v3.PROMPT_FILES[router_version] if v3 else router_v2.PROMPT_FILE)
+                                  .relative_to(REPO_ROOT).as_posix(),
+            "router_prompt_sha256": router_v3.file_sha256(router_version) if v3 else router_v2.file_sha256(),
             "p2_prompt_file": pipeline.prompt_path(fin["p2"]).relative_to(REPO_ROOT).as_posix(),
             "p2_prompt_sha256": pipeline.file_sha256(fin["p2"]), "quote_check": QUOTE_CHECK_TEXT,
             "p3_prompt_file": handoff.PROMPT_FILE.relative_to(REPO_ROOT).as_posix(),
@@ -324,6 +386,13 @@ def main(argv: list[str] | None = None) -> None:
             "pass_rule": ("action correct, and for rows with a key_fact also key fact found and quote verified"
                           + ("; two-question, safety and follow-up rows by the rules in test-data/README.md"
                              if fresh else "")),
+            "right_doc": None if right_doc is None else {
+                "named": sorted(right_doc),
+                "required_rows": [r["id"] for r in records if r["scores"].get("right_doc_required")]},
+            "no_fallback": not getattr(provider, "allow_fallback", False),
+            "retry_profile": getattr(provider, "profile", None),
+            "models_used": sorted({m for r in records for m in (r.get("model_used") or "").split("+") if m}
+                                  | {m for r in records for m in ((r.get("turn1") or {}).get("model_used") or "").split("+") if m}),
             "pass": {"k": n_pass, "n": len(records)}, "totals": totals, "git": git_info(),
             "api_calls": stats["calls_made"], "cache_hits": stats["cache_hits"]}
 
@@ -347,7 +416,11 @@ def main(argv: list[str] | None = None) -> None:
         w = csv.writer(fh, lineterminator="\n")
         w.writerow(COLUMNS)
         w.writerows(table)
+    if args.quiet:
+        print(f"saved {folder}\nAPI calls {stats['calls_made']}, cache hits {stats['cache_hits']}")
     if args.no_table:
+        if args.quiet:
+            return
         print(f"\nsaved {folder} (test-data/final_test_table.* not touched)\nPass {pct(n_pass, len(records))}; "
               f"API calls {stats['calls_made']}, cache hits {stats['cache_hits']}")
         return
@@ -356,7 +429,7 @@ def main(argv: list[str] | None = None) -> None:
         w = csv.writer(f, lineterminator="\n")
         w.writerow(COLUMNS)
         w.writerows(table)
-    print(f"\nsaved {folder}\nPass {pct(n_pass, len(records))}; API calls {stats['calls_made']}, "
+    say(f"\nsaved {folder}\nPass {pct(n_pass, len(records))}; API calls {stats['calls_made']}, "
           f"cache hits {stats['cache_hits']}")
 
 

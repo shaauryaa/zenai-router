@@ -2,7 +2,9 @@
 
 - not_found / handoff -> P3 handoff draft (prompts/final/P3_handoff.md, one LLM call, JSON mode). Draft only: nothing
   is ever sent from here.
-- refuse / clarify    -> fixed template text, no LLM call.
+- refuse / clarify    -> fixed template text, no LLM call (a clarify from router P1 v3 with an "ask" question, the
+                        programme check, shows that question).
+- chitchat            -> CHITCHAT_TEXT (Milestone 3): what ZEN AI does and three example questions, no LLM call.
 - a message with two or more topics -> the original pipeline answers the first and MULTI_TOPIC_NOTE tells the student
   to ask the rest separately; the two-topic final pipeline answers the first two (finish_topic for topic 2) and
   MULTI_TOPIC_NOTE_REST covers a third or later topic. Other topics are listed, never dropped silently.
@@ -48,6 +50,16 @@ REFUSE_TEXT = ("Sorry, I can't help with that. ZEN AI answers questions about Be
                "documents: fees, refunds and scholarships; exams, attendance and academic rules; hostel rules; IT, "
                "email and wifi; campus services; and student support such as anti-ragging and harassment policies. "
                "I can't share anyone's personal records. Please ask a question about one of these.")
+# Three of the app's suggestion cards (code/app.py SUGGESTIONS; a test checks they stay in step).
+CHITCHAT_EXAMPLES = (
+    "I'm in first year and thinking of cancelling my admission in mid October. Will I get my full fee back?",
+    "Do I need an out pass to go out of campus on a Sunday afternoon?",
+    "How do I raise a request with the Registrar's office online, like for a bonafide certificate?",
+)
+CHITCHAT_TEXT = ("Hi! I'm ZEN AI. I answer questions about Bennett University from its official documents (fees, "
+                 "exams, hostel, IT, campus services and student support) and draft an email to the right office "
+                 "when I can't. You could ask, for example:\n"
+                 + "\n".join(f"- {q}" for q in CHITCHAT_EXAMPLES))
 CLARIFY_EMPTY = ("Please type your question. Is it about fees, exams, the hostel, IT or campus services?")
 
 
@@ -70,7 +82,11 @@ def office_email(office: str) -> str:
 
 
 def clarify_text(topics: list[dict]) -> str:
-    """One short question naming the likely offices (from P1's vague topics); a generic question when P1 gave none."""
+    """One short question: router P1 v3's "ask" when a vague topic has one (the programme check), else a question
+    naming the likely offices (from P1's vague topics); a generic question when P1 gave none."""
+    for t in topics:
+        if t.get("request_type") == "vague" and (t.get("ask") or "").strip():
+            return t["ask"].strip()
     offices: list[str] = []
     for t in topics:
         if t.get("request_type") == "vague" and t.get("domain") in DOMAIN_TO_OFFICE:
@@ -150,6 +166,8 @@ def _reply(r: dict, topic: dict, clarify_topics: list[dict], question: str, prov
         r["reply_text"] = REFUSE_TEXT
     elif action == "clarify":
         r["reply_text"] = clarify_text(clarify_topics)
+    elif action == "chitchat":
+        r["reply_text"] = CHITCHAT_TEXT
     elif action in ("not_found", "handoff"):
         reason = handoff_reason(action, topic.get("reason", ""))
         r["p3"] = draft(question, office, reason, provider)

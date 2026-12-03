@@ -1,0 +1,112 @@
+{
+ "run_id": "search_recall_m3_20261203-173348",
+ "title": "Search recall, M2 final search vs routed_fill8",
+ "started": "2026-12-03T17:33:48",
+ "script": "code/helpdesk/search_recall.py --m3",
+ "sources": {
+  "seen": {
+   "questions": "test-data/questions.csv",
+   "run": "test-data/runs/final_20261124-181511"
+  },
+  "fresh2": {
+   "questions": "test-data/fresh2_questions.csv",
+   "run": "test-data/runs/fresh_20261124-183516"
+  },
+  "practice": {
+   "questions": "test-data/m3_practice.csv",
+   "run": "test-data/runs/m3_before_practice_20261203-171233"
+  }
+ },
+ "totals": {
+  "seen": {
+   "old_page": {
+    "k": 13,
+    "n": 16
+   },
+   "new_page": {
+    "k": 13,
+    "n": 16
+   },
+   "old_doc": {
+    "k": 16,
+    "n": 16
+   },
+   "new_doc": {
+    "k": 16,
+    "n": 16
+   },
+   "old_fact": {
+    "k": 13,
+    "n": 16
+   },
+   "new_fact": {
+    "k": 13,
+    "n": 16
+   }
+  },
+  "fresh2": {
+   "old_page": {
+    "k": 14,
+    "n": 15
+   },
+   "new_page": {
+    "k": 14,
+    "n": 15
+   },
+   "old_doc": {
+    "k": 14,
+    "n": 15
+   },
+   "new_doc": {
+    "k": 14,
+    "n": 15
+   },
+   "old_fact": {
+    "k": 13,
+    "n": 15
+   },
+   "new_fact": {
+    "k": 13,
+    "n": 15
+   }
+  },
+  "practice": {
+   "old_page": {
+    "k": 0,
+    "n": 3
+   },
+   "new_page": {
+    "k": 2,
+    "n": 3
+   },
+   "old_doc": {
+    "k": 2,
+    "n": 3
+   },
+   "new_doc": {
+    "k": 3,
+    "n": 3
+   },
+   "old_fact": {
+    "k": 0,
+    "n": 1
+   },
+   "new_fact": {
+    "k": 1,
+    "n": 1
+   }
+  }
+ },
+ "changed_rows": [
+  "D03",
+  "D04"
+ ],
+ "rows_losing_a_hit": [],
+ "old_search_reproduces_saved_retrieval": true,
+ "mismatches": [],
+ "git": {
+  "commit": "794f878381e4544ef11425f6bde7145de6c1c3b7",
+  "dirty": true
+ },
+ "api_calls": 0
+}

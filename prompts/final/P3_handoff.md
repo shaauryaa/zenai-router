@@ -1,3 +1,23 @@
+# P3 handoff draft, FINAL (Milestone 3) = v2 (unchanged since Milestone 2)
+
+Version: P3 v2 (same text as prompts/v2/P3_handoff.md; template 286 words).
+Purpose: writes a short email draft to the right office when ZEN AI cannot answer (not_found, handoff, safety). Draft
+only: nothing is ever sent.
+Used by: code/helpdesk/handoff.py (reads this file, prompts/final/P3_handoff.md). Sent as one user message with the
+placeholders filled in.
+
+Model and settings: gemini-3.5-flash-lite through the cached provider (code/zenai/providers.py), temperature 0,
+reasoning_effort minimal, JSON mode (`Provider.chat_json`). The app uses the "app" retry profile (fallback model
+gemini-3-flash-preview after two failed tries); every evaluation run uses "eval" (no fallback model).
+Frozen pipeline (Milestone 3, tag m3-final; `pipeline.FINAL`, config `m3`): P1 v3.2 -> search routed_fill8 -> P2 v2
+-> quote check v2 (code) -> P3 v2, two topics per message; safety card and refuse / clarify / chitchat texts are
+fixed code text (helpdesk/safety.py, helpdesk/handoff.py). Results: docs/iteration_log.md (M3 summary, C3).
+The Milestone 2 final copies are kept in prompts/final/m2/.
+
+Original file below.
+
+---
+
 # P3 handoff draft, v2 (FINAL)
 
 The same file is kept in prompts/v2/P3_handoff.md and prompts/final/P3_handoff.md. P3 v1 is kept unchanged in

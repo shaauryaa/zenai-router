@@ -199,3 +199,25 @@ def test_embed_duplicate_texts_sent_once(make):
     out = p.embed(["same", "same", "other"])
     assert client.embed_calls[0]["input"] == ["same", "other"]
     assert out[0] == out[1]
+
+
+def test_daily_usage_is_counted_per_key(tmp_path):
+    """Free-tier quotas are per Google project, so each key has its own count; the all-keys total still grows."""
+    from zenai.providers import DailyUsage, key_id
+    path = tmp_path / "usage.json"
+    a, b = DailyUsage(path, key_id("key-a")), DailyUsage(path, key_id("key-b"))
+    a.add("chat")
+    a.add("chat")
+    b.add("chat")
+    assert a.count("chat") == 2 and b.count("chat") == 1
+    assert DailyUsage(path).count("chat") == 3  # the original format: every key together
+    assert key_id("key-a") != key_id("key-b") and len(key_id("key-a")) == 12 and key_id("") is None
+    assert "key-a" not in path.read_text(encoding="utf-8")  # only the hash prefix is stored
+
+
+def test_provider_cap_uses_its_own_keys_count(tmp_path, monkeypatch):
+    from zenai.providers import DailyUsage, key_id
+    monkeypatch.setenv("UNUSED", "the-new-key")
+    DailyUsage(tmp_path / "usage.json", key_id("the-old-key")).add("chat")  # another key's call
+    p = Provider({"provider": {**CFG["provider"], "chat_requests_per_day": 1}}, cache_dir=tmp_path)
+    assert p.usage.key_id == key_id("the-new-key") and p.usage.count("chat") == 0

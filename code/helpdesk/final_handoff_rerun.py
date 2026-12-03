@@ -47,7 +47,7 @@ def main() -> None:
     for i in ids:
         row = rows[i]
         try:
-            out = pipeline.final_answer(row["question"], provider)
+            out = pipeline.final_answer(row["question"], provider, config=pipeline.M2_FINAL)
         except ProviderError as e:
             sys.exit(f"stopped at {i}: {type(e).__name__}: {e}\nNothing saved.")
         s = score(row, out)
@@ -62,12 +62,12 @@ def main() -> None:
         print(f"{i}: {out['action']:<9} {'Pass' if ok else 'FAIL'}  {out['p3']['draft']['subject'] if out['p3'] and out['p3']['draft'] else '-'}")
 
     stats = provider.stats()
-    version = pipeline.FINAL["p3"]
+    version = pipeline.M2_FINAL["p3"]
     run_id = f"final_p3{version}_{started.strftime('%Y%m%d-%H%M%S')}"
     meta = {"run_id": run_id, "title": f"Final test table, handoff-draft rows only, re-run with P3 {version}",
             "base_run": args.base, "rows": ids,
             "started": started.isoformat(timespec="seconds"), "finished": datetime.now().isoformat(timespec="seconds"),
-            "settings": provider.metadata(), "final": pipeline.FINAL,
+            "settings": provider.metadata(), "final": pipeline.M2_FINAL,
             "p3_prompt_file": handoff.PROMPT_FILE.relative_to(REPO_ROOT).as_posix(),
             "p3_prompt_sha256": handoff.file_sha256(),
             "pass_rule": "same as the base run; every re-run row keeps its base action and Pass/Fail",

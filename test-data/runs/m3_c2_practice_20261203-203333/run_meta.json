@@ -1,0 +1,123 @@
+{
+ "run_id": "m3_c2_practice_20261203-203333",
+ "title": "Final pipeline: P1 v3.2 + search routed_fill8 + P2 v6 + quote check v2 (tightened) + P3 v2, 2 topics answered",
+ "started": "2026-12-03T20:33:33",
+ "finished": "2026-12-03T20:34:30",
+ "runner": "code/helpdesk/final_test.py",
+ "questions": "test-data/m3_practice.csv",
+ "question_status": "M3 demo practice set D01-D15, may be tuned on",
+ "n_questions": 15,
+ "settings": {
+  "provider": "gemini",
+  "chat_model": "gemini-3.5-flash-lite",
+  "embed_model": "gemini-embedding-2",
+  "temperature": 0,
+  "reasoning_effort_requested": "minimal",
+  "reasoning_effort_sent": "minimal",
+  "json_mode": "response_format",
+  "retry_profile": "eval",
+  "max_tries": 5,
+  "max_wait_seconds": null,
+  "fallback_chat_model": "gemini-3-flash-preview",
+  "fallback_allowed": false,
+  "fallback_requests": 0
+ },
+ "final": {
+  "router": "v3.2",
+  "search": "routed_fill8",
+  "p2": "v6",
+  "p3": "v2",
+  "topics": 2
+ },
+ "config": "m3_c2",
+ "router_prompt_file": "prompts/v3_2/P1_router.md",
+ "router_prompt_sha256": "554c17f9062dacd075e234ab84146c595359a9ca9977c588fb1ce3540518df95",
+ "p2_prompt_file": "prompts/v6/P2_grounded_answer.md",
+ "p2_prompt_sha256": "446e7c3d00b78b464a10960d8d512f98cc3fccf6f3f4a70a81c452fbc6c0b65d",
+ "quote_check": "pipeline.verify_quote (quote check v2, tightened): rule exact = quote_forms() match (** and __ removed, OCR line-end hyphens joined, whitespace collapsed, lowercased); else rule near = against one section, every content word present (negations kept), every number next to the same token, >= 4 content words; both rules reject a dropped negation",
+ "p3_prompt_file": "prompts/final/P3_handoff.md",
+ "p3_prompt_sha256": "1150b6f28a36ce62d63ac72ddb373926f10d07a7fef09673c8e67e400b941cac",
+ "pass_rule": "action correct, and for rows with a key_fact also key fact found and quote verified; two-question, safety and follow-up rows by the rules in test-data/README.md",
+ "right_doc": null,
+ "no_fallback": true,
+ "retry_profile": "eval",
+ "models_used": [
+  "gemini-3.5-flash-lite"
+ ],
+ "pass": {
+  "k": 12,
+  "n": 15
+ },
+ "totals": {
+  "action": {
+   "k": 12,
+   "n": 15
+  },
+  "key_fact": {
+   "k": 1,
+   "n": 1
+  },
+  "quote_verified": {
+   "k": 7,
+   "n": 8
+  },
+  "doc_cited": {
+   "k": 3,
+   "n": 4
+  },
+  "format_valid": {
+   "k": 10,
+   "n": 11
+  },
+  "language": {
+   "k": 0,
+   "n": 1
+  },
+  "router_office": {
+   "k": 0,
+   "n": 0
+  },
+  "topic2_action": {
+   "k": 0,
+   "n": 0
+  },
+  "incomplete": {
+   "k": 0,
+   "n": 1
+  },
+  "needs_review": {
+   "k": 2,
+   "n": 9
+  },
+  "right_doc_required": {
+   "k": 0,
+   "n": 0
+  },
+  "turn1_clarify": {
+   "k": 1,
+   "n": 1
+  },
+  "safety_card": {
+   "k": 0,
+   "n": 0
+  },
+  "two_question_row": {
+   "k": 0,
+   "n": 0
+  },
+  "safety_row": {
+   "k": 0,
+   "n": 0
+  },
+  "followup_row": {
+   "k": 0,
+   "n": 1
+  }
+ },
+ "git": {
+  "commit": "787189cc574778d2f6d336417dabbf0c894b9694",
+  "dirty": true
+ },
+ "api_calls": 13,
+ "cache_hits": 19
+}

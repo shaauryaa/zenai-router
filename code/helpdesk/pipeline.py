@@ -33,6 +33,20 @@ Options (Milestone 2 steps; the defaults are the original pipeline):
   own text instead of the whole message. Steps c-f for one topic are answer_topic(); final_answer() runs it for
   topic 2 too (config FINAL["topics"] == 2) and returns both in out["topic_results"].
 
+Milestone 3 (C1): router="v3" (helpdesk/router_v3.py, P1 v3) takes the last 2 chat turns (`history`) and returns
+"standalone" (the message as one self-contained question) and "programme"; P2, P3 and the search use the standalone
+question (or a topic's own text when there are two topics), and every topic dict carries "programme". Request type
+chitchat -> action "chitchat" (fixed text in helpdesk/handoff.py, no search). search="routed_fill8"
+(kb_search.search_routed_fill): CAMPUS_SERVICES also searches the HOSTEL folder, always 8 sections, and P1 v3's
+programme (when set) picks the programme rules file. FINAL is the Milestone 3 pipeline; M2_FINAL the frozen
+Milestone 2 one.
+
+Milestone 3 (C2): router="v3.2" adds a per-topic "report" flag (an incident described -> safety, whatever the domain
+and request type). P2 v6 (EVIDENCE_VERSIONS) gets dated sections (format_sections(dated=True): the document date from
+test-data/kb_manifest.csv), the router's programme ({programme} lines, removed when there is none) and replies with a
+first field "evidence" (section numbers) and an optional "older_doc_note"; the quote check gets the evidence sections
+first (evidence_first) and records quote_check["in_evidence"]. Config M3_C2 ("m3_c2").
+
 Safety (sprint S4, helpdesk/safety.py): before anything else, a topic with domain STUDENT_SUPPORT and request_type
 needs_human, or whose text reports an incident (ragging, harassment, threat, assault, self-harm), gets action
 "safety": no search and no P2; handoff.py shows the fixed contacts card first, then a P3 draft to Student Support.
@@ -45,7 +59,7 @@ import hashlib
 import re
 from collections import Counter
 
-from helpdesk import kb_search, router_v2, safety
+from helpdesk import kb_search, router_v2, router_v3, safety
 from zenai.config import load_config
 from zenai.llm_router import classify
 from zenai.paths import PROMPTS
@@ -56,9 +70,18 @@ PLAIN_TEXT_VERSIONS = {"v1"}  # every other version replies in JSON mode
 NOT_FOUND_TEXT = re.compile(r"couldn['’]?t find this in the official documents", re.I)
 FIRST_QUOTE = re.compile(r"[\"“](.+?)[\"”]", re.S)
 JSON_KEYS = ("found", "answer", "quote", "doc_title", "page", "language")
-ROUTER_ACTIONS = {"not_campus": "refuse", "vague": "clarify", "needs_human": "handoff"}
-ROUTERS = ("v1", "v2")
-SEARCHES = ("route5", "routed5_all3", "routed5_all3_prog", "dual_prog")
+# P2 v6 (Milestone 3 C2): dated sections, the router's programme, a first field "evidence" (section numbers) and an
+# optional "older_doc_note". Older versions keep their section format and parser.
+EVIDENCE_VERSIONS = ("v6",)
+# P2 versions whose sections carry the manifest date (v2.1 = v2 + dates + the newest-document rule, C3b).
+DATED_VERSIONS = ("v6", "v2.1")
+PROGRAMME_LINE = re.compile(r"^\{programme\}[ \t]*\r?\n", re.M)
+PROGRAMME_RULE = ("For a programme rule, use only a section from that programme's rulebook; if there is none, found "
+                  "is false.")
+ROUTER_ACTIONS = {"not_campus": "refuse", "vague": "clarify", "needs_human": "handoff", "chitchat": "chitchat"}
+ROUTERS = ("v1", "v2", "v3", "v3.1", "v3.2", "v3.3")
+V3_ROUTERS = ("v3", "v3.1", "v3.2", "v3.3")  # helpdesk/router_v3.py: chat history, standalone, programme, chitchat
+SEARCHES = ("route5", "routed5_all3", "routed5_all3_prog", "dual_prog", "routed_fill8")
 
 _PROVIDER: Provider | None = None
 
@@ -71,7 +94,7 @@ def default_provider() -> Provider:
 
 
 def prompt_path(version: str):
-    return PROMPTS / version / "P2_grounded_answer.md"
+    return PROMPTS / version.replace(".", "_") / "P2_grounded_answer.md"  # "v2.1" -> prompts/v2_1/
 
 
 def load_template(version: str) -> str:
@@ -86,18 +109,49 @@ def file_sha256(version: str) -> str:
     return hashlib.sha256(prompt_path(version).read_bytes()).hexdigest()
 
 
-def format_sections(hits: list[kb_search.Hit]) -> str:
+_MANIFEST_DATES: dict | None = None
+
+
+def manifest_date(file: str) -> str:
+    """The document date from test-data/kb_manifest.csv for a kb file (path inside kb/, e.g. IT/it-policy.md), as
+    written there; "unknown" when the manifest has no date for it (a value with no digit: unknown, unverified,
+    latest, or empty)."""
+    global _MANIFEST_DATES
+    if _MANIFEST_DATES is None:
+        import csv
+        from zenai.paths import TEST_DATA
+        with open(TEST_DATA / "kb_manifest.csv", encoding="utf-8", newline="") as f:
+            _MANIFEST_DATES = {row["file"].removeprefix("code/kb/"): (row.get("date") or "").strip()
+                               for row in csv.DictReader(f)}
+    date = _MANIFEST_DATES.get(file, "")
+    return date if re.search(r"\d", date) else "unknown"
+
+
+def format_sections(hits: list[kb_search.Hit], dated: bool = False) -> str:
+    """The sections as P2 reads them. dated=True (P2 v6): the header also carries "Date: <manifest date>"."""
     parts = []
     for n, h in enumerate(hits, 1):
         c = h.chunk
         page = c.page if c.page is not None else "-"
-        parts.append(f"[Section {n}] Document: {c.title} | Office: {c.office} | Page: {page} | "
+        date = f"Date: {manifest_date(c.file)} | " if dated else ""
+        parts.append(f"[Section {n}] Document: {c.title} | Office: {c.office} | Page: {page} | {date}"
                      f"Source: {c.source_url or '-'}\n{c.text}")
     return "\n\n".join(parts) if parts else "(no matching sections)"
 
 
-def fill(template: str, question: str, sections: str) -> str:
-    # str.replace, not str.format: the JSON templates contain braces
+def programme_text(programme: str) -> str:
+    """P2 v6's programme lines, "" when the router found no programme."""
+    programme = (programme or "").strip()
+    return f"Student's programme: {programme}\n{PROGRAMME_RULE}" if programme else ""
+
+
+def fill(template: str, question: str, sections: str, programme: str | None = None) -> str:
+    # str.replace, not str.format: the JSON templates contain braces. {question} last, so text in the sections or the
+    # question is never read as a placeholder. A "{programme}" line (P2 v6) is filled, or removed when programme is
+    # empty.
+    if "{programme}" in template:
+        lines = programme_text(programme or "")
+        template = (template.replace("{programme}", lines) if lines else PROGRAMME_LINE.sub("", template))
     return template.replace("{sections}", sections).replace("{question}", question)
 
 
@@ -287,19 +341,40 @@ def parse_plain(reply: str) -> dict:
             "doc_title": "", "page": "", "language": "", "format_valid": None, "format_error": ""}
 
 
-def parse_json(reply: dict) -> dict:
-    missing = [k for k in JSON_KEYS if k not in reply]
+def parse_json(reply: dict, version: str = "v2") -> dict:
+    """P2's JSON reply -> the parsed fields. Every JSON version: the six JSON_KEYS, "found" a boolean. P2 v6
+    (EVIDENCE_VERSIONS) also needs "evidence", a list of section numbers (ints, or digit strings), kept as a list of
+    ints; "older_doc_note" is optional ("")."""
+    keys = JSON_KEYS + (("evidence",) if version in EVIDENCE_VERSIONS else ())
+    missing = [k for k in keys if k not in reply]
     error = f"missing keys {missing}" if missing else ""
     if not error and not isinstance(reply["found"], bool):
         error = f"found is {reply['found']!r}, not true/false"
     out = {k: ("" if reply.get(k) is None else str(reply.get(k))) for k in JSON_KEYS if k != "found"}
     out["found"] = reply.get("found") is True
+    if version in EVIDENCE_VERSIONS:
+        ev = reply.get("evidence")
+        nums = []
+        if isinstance(ev, list) and all(isinstance(x, int) and not isinstance(x, bool)
+                                        or isinstance(x, str) and x.strip().isdigit() for x in ev):
+            nums = [int(x) for x in ev]
+        elif not error:
+            error = f"evidence is {ev!r}, not a list of section numbers"
+        out["evidence"] = nums
+        out["older_doc_note"] = "" if reply.get("older_doc_note") is None else str(reply.get("older_doc_note")).strip()
     out.update(format_valid=not error, format_error=error)
     return out
 
 
+def evidence_first(hits: list[kb_search.Hit], evidence: list[int]) -> list[kb_search.Hit]:
+    """The quote check's input for P2 v6: the evidence sections (1-based numbers, in P2's order, out-of-range numbers
+    ignored) first, then the other retrieved sections in search order."""
+    first = [hits[n - 1] for n in dict.fromkeys(evidence) if 1 <= n <= len(hits)]
+    return first + [h for h in hits if h not in first]
+
+
 def answer(question: str, p2_version: str, provider=None, router: str = "v1", search: str = "route5",
-           own_topic_text: bool = False) -> dict:
+           own_topic_text: bool = False, history: list[dict] | None = None) -> dict:
     if router not in ROUTERS or search not in SEARCHES:
         raise ValueError(f"router must be one of {ROUTERS}, search one of {SEARCHES}")
     out: dict = {"question": question, "p2_version": p2_version, "router_version": router, "search": search,
@@ -311,13 +386,23 @@ def answer(question: str, p2_version: str, provider=None, router: str = "v1", se
         return out
     provider = provider or default_provider()
 
-    # b. P1 router (frozen v1, or P1 v2)
-    topics, router_meta = (classify if router == "v1" else router_v2.classify)(question, provider)
+    # b. P1 router (frozen v1, P1 v2, or P1 v3 with the chat history)
+    if router in V3_ROUTERS:
+        topics, router_meta = router_v3.classify(question, provider, history, version=router)
+        out["history"] = list(history or [])
+    else:
+        topics, router_meta = (classify if router == "v1" else router_v2.classify)(question, provider)
     out["router"] = {"topics": [t.model_dump() for t in topics], "meta": router_meta}
     first = topics[0]
     out["first_topic"] = {"domain": first.domain, "request_type": first.request_type}
     out["llm_calls"] += router_meta["attempts"]
     p2_question = question
+    if router in V3_ROUTERS:
+        out["standalone"] = p2_question = router_meta.get("standalone") or question
+        out["programme"] = router_meta.get("programme", "")
+        out["p2_question"] = p2_question
+        for t in out["router"]["topics"]:
+            t["programme"] = out["programme"]
     if own_topic_text and len(topics) > 1:
         p2_question = (getattr(first, "text", "") or "").strip() or question
         out["p2_question"] = p2_question
@@ -363,6 +448,11 @@ def answer_topic(topic: dict, question: str, p2_version: str, provider, search: 
             r["programme_files"] = kb_search.programme_files(question, query) if domain == "ACADEMICS" else []
             r["topic_text_query"] = (topic.get("text") or "").strip() or question
             hits = kb_search.search_dual_prog(query, r["topic_text_query"], domain, question, routed_k=5, all_k=3)
+        elif search == "routed_fill8":
+            programme = (topic.get("programme") or "").strip()
+            r["programme_files"] = ((kb_search.programme_files(programme) if programme else [])
+                                    or kb_search.programme_files(question, query)) if domain == "ACADEMICS" else []
+            hits = kb_search.search_routed_fill(query, domain, question, programme, routed_k=5, all_k=3)
         else:
             r["programme_files"] = kb_search.programme_files(question, query) if domain == "ACADEMICS" else []
             hits = kb_search.search_routed_plus_all_prog(query, domain, question, routed_k=5, all_k=3)
@@ -371,7 +461,9 @@ def answer_topic(topic: dict, question: str, p2_version: str, provider, search: 
                        "page": h.chunk.page, "score": h.score} for h in hits]
 
     # d. P2
-    prompt = fill(load_template(p2_version), question, format_sections(hits))
+    v6 = p2_version in EVIDENCE_VERSIONS
+    prompt = fill(load_template(p2_version), question, format_sections(hits, dated=p2_version in DATED_VERSIONS),
+                  (topic.get("programme") or "") if v6 else None)
     r["p2_prompt_sha256"] = hashlib.sha256(prompt.encode("utf-8")).hexdigest()
     messages = [{"role": "user", "content": prompt}]
     r["llm_calls"] += 1
@@ -383,7 +475,7 @@ def answer_topic(topic: dict, question: str, p2_version: str, provider, search: 
         try:
             reply = provider.chat_json(messages)
             r["p2_raw"] = reply
-            p2 = parse_json(reply)
+            p2 = parse_json(reply, p2_version)
         except JSONParseError as e:  # the model's reply was not JSON: a format failure, not a provider error
             r["p2_raw"] = e.raw
             p2 = {"found": False, "answer": e.raw, "quote": "", "doc_title": "", "page": "", "language": "",
@@ -391,7 +483,12 @@ def answer_topic(topic: dict, question: str, p2_version: str, provider, search: 
     r["p2"] = p2
 
     # e. quote check
-    r["quote_check"] = qc = verify_quote(p2["quote"], hits)
+    if v6:  # evidence sections first; the rules of the check are unchanged
+        evidence_ids = {hits[n - 1].chunk.id for n in p2.get("evidence") or [] if 1 <= n <= len(hits)}
+        r["quote_check"] = qc = verify_quote(p2["quote"], evidence_first(hits, p2.get("evidence") or []))
+        qc["in_evidence"] = qc["chunk_id"] in evidence_ids if qc["verified"] else None
+    else:
+        r["quote_check"] = qc = verify_quote(p2["quote"], hits)
 
     # f. decision
     r["action"], r["reason"] = decide(p2, qc["verified"], qc["reason"], qc["rule"])
@@ -404,24 +501,53 @@ def answer_topic(topic: dict, question: str, p2_version: str, provider, search: 
 # Sprint S4: search dual_prog (search_query + topic text, reciprocal rank fusion) was tried and rejected: page hit@8
 # rose (search_recall_dual_20261124-180009) but the seen pass rate fell 22/24 -> 19/24 (run final_20261124-181011,
 # Q09 a wrong "yes"). It stays an option (search="dual_prog"), not used by FINAL.
-FINAL = {"router": "v2", "search": "routed5_all3_prog", "p2": "v2", "p3": "v2", "topics": 2}
+M2_FINAL = {"router": "v2", "search": "routed5_all3_prog", "p2": "v2", "p3": "v2", "topics": 2}
+# Milestone 3 (C1): router P1 v3 (memory, programme check, chitchat) + search routed_fill8; P2 v2 and P3 v2 unchanged.
+M3_C1 = {"router": "v3", "search": "routed_fill8", "p2": "v2", "p3": "v2", "topics": 2}
+# Milestone 3 (C1b): router P1 v3.1 (v2's request-type rules restored, vague and calendar fixes); rest as C1.
+M3_C1B = {"router": "v3.1", "search": "routed_fill8", "p2": "v2", "p3": "v2", "topics": 2}
+# M3 default after C1b failed its keep rule (F26 lost its safety card; docs/iteration_log.md): router P1 v2 again,
+# with the C1 search fix routed_fill8 (its recall result held), P2 v2, P3 v2. P1 v3 / v3.1 stay as m3_c1 / m3_c1b.
+# FROZEN Milestone 3 pipeline (tag m3-final; docs/iteration_log.md, M3 summary, C3 and C3b). History:
+# M3 default after C2 (docs/iteration_log.md, C2): the C2 keep rule failed on rule 2 (Q09: a new wrong "yes" from P2 v6),
+# and Part A's router check passed, so the default is router P1 v3.2 + routed_fill8 + P2 v2 + P3 v2. Not yet run end to
+# end (C3 measured it: m3_c3_*). P2 v6 stays runnable as config m3_c2; C3b (P1 v3.3 + P2 v2.1) as m3_c3b.
+FINAL = {"router": "v3.2", "search": "routed_fill8", "p2": "v2", "p3": "v2", "topics": 2}
+# Milestone 3 (C2): router P1 v3.2 (report flag -> safety path, privacy line) + P2 v6 (dated sections, newest document
+# wins, evidence first, full-sentence quote, programme rule); search and P3 as C1b.
+M3_C2 = {"router": "v3.2", "search": "routed_fill8", "p2": "v6", "p3": "v2", "topics": 2}
+# Milestone 3 (C3b, the last fix round): router P1 v3.3 (programme question quoted again, search_query keeps the
+# student's key words) + P2 v2.1 (v2 + dated sections + newest-document rule); search and P3 as before.
+M3_C3B = {"router": "v3.3", "search": "routed_fill8", "p2": "v2.1", "p3": "v2", "topics": 2}
+CONFIGS = {"m2": M2_FINAL, "m3_c1": M3_C1, "m3_c1b": M3_C1B, "m3_c2": M3_C2, "m3_c3b": M3_C3B, "m3": FINAL}
 # The 22 Nov final pipeline as re-scored from the cache in sprint S1 (one topic, old search, P2 v2).
 S1_FINAL = {"router": "v2", "search": "routed5_all3", "p2": "v2", "p3": "v2", "topics": 1}
 
 
-def final_answer(question: str, provider=None, config: dict | None = None) -> dict:
+def final_answer(question: str, provider=None, config: dict | None = None,
+                 history: list[dict] | None = None) -> dict:
     """The final pipeline (config, default FINAL): P1 -> search -> P2 -> quote check, then helpdesk/handoff.py: a P3
     handoff draft for not_found and handoff, fixed template text for refuse and clarify.
     config["topics"] == 1: only the first topic is handled; the multi-topic note lists the others.
     config["topics"] == 2: with two or more topics, topics 1 and 2 are each handled on their own (P2 and P3 get the
     topic's own text) and out["topic_results"] lists both; the top-level fields stay topic 1's; a note lists any
-    topic after the second. A one-topic message is handled exactly as with topics == 1, plus topic_results."""
-    from helpdesk import handoff  # local import: handoff.py does not import this module
-
-    cfg = config or FINAL
+    topic after the second. A one-topic message is handled exactly as with topics == 1, plus topic_results.
+    history: the last chat turns (helpdesk/conversation.py), read only by router v3."""
     provider = provider or default_provider()
+    used = getattr(provider, "models_used", None)
+    start = len(used) if used is not None else 0
+    out = _final_answer(question, provider, config or FINAL, history)
+    # which chat model answered this row's calls ("a+b" if the fallback answered some of them; None: no LLM call)
+    models = list(dict.fromkeys(used[start:])) if used is not None else []
+    out["model_used"] = "+".join(models) or None
+    return out
+
+
+def _final_answer(question: str, provider, cfg: dict, history: list[dict] | None = None) -> dict:
+    from helpdesk import handoff  # local import: handoff.py does not import this module
     n = cfg.get("topics", 1)
-    out = answer(question, cfg["p2"], provider, router=cfg["router"], search=cfg["search"], own_topic_text=n >= 2)
+    out = answer(question, cfg["p2"], provider, router=cfg["router"], search=cfg["search"], own_topic_text=n >= 2,
+                 history=history)
     out = handoff.finish(out, provider, answered=n)
     if n < 2:
         return out
@@ -431,7 +557,7 @@ def final_answer(question: str, provider=None, config: dict | None = None) -> di
                 **{k: out.get(k) for k in (*TOPIC_FIELDS, "programme_files", "topic_text_query", "office", "office_name", "reply_text",
                                            "p3")}}]
     for t in topics[1:n]:
-        q = (t.get("text") or "").strip() or question
+        q = (t.get("text") or "").strip() or out.get("standalone") or question
         r = handoff.finish_topic(answer_topic(t, q, cfg["p2"], provider, cfg["search"]), provider)
         out["llm_calls"] += r["llm_calls"]
         results.append(r)

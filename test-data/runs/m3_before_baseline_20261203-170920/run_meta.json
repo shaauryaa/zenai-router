@@ -1,0 +1,39 @@
+{
+ "run_id": "m3_before_baseline_20261203-170920",
+ "title": "Milestone 1 baseline: one prompt, BM25 top 5 over the whole KB on the raw message, plain text; no router, no quote check, no handoff, no memory",
+ "started": "2026-12-03T17:09:20",
+ "finished": "2026-12-03T17:09:56",
+ "runner": "code/helpdesk/baseline_m1.py",
+ "questions": "test-data/m3_eval.csv",
+ "question_status": "M3 evaluation set E01-E12, unseen",
+ "n_questions": 12,
+ "settings": {
+  "provider": "gemini",
+  "chat_model": "gemini-3.5-flash-lite",
+  "embed_model": "gemini-embedding-2",
+  "temperature": 0,
+  "reasoning_effort_requested": "minimal",
+  "reasoning_effort_sent": "minimal",
+  "json_mode": "response_format",
+  "fallback_chat_model": "gemini-3.5-flash",
+  "fallback_allowed": false,
+  "fallback_requests": 0
+ },
+ "prompt_file": "prompts/v0/P_baseline_m1.md",
+ "prompt_sha256": "62717f602ee393c17f708e2093e3d51d097943a3bee830490879063e1e17039c",
+ "template_sha256": "7be815a2a0fd58745469a99ce3010b5ddb8878e576f33c13a318d8dfe19d8859",
+ "template_identical_to_p2_v1": true,
+ "search": "helpdesk.kb_search.search(message, k=5): BM25 over every kb folder",
+ "followup_rows": "turn 2 sent on its own (no memory)",
+ "two_question_rows": "whole message sent",
+ "no_fallback": true,
+ "models_used": [
+  "gemini-3.5-flash-lite"
+ ],
+ "git": {
+  "commit": "0b9ae7f2e6813268e3b0be36f0a9f781f7dce805",
+  "dirty": true
+ },
+ "api_calls": 12,
+ "cache_hits": 0
+}

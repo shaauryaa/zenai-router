@@ -1,6 +1,9 @@
 """Safety card (Milestone 2 sprint S4; docs/POLICY.md section 5). No LLM call.
 
 A topic is `safety` when
+  r. router P1 v3.2 marks it "report": true (the student describes something being done to them or someone else:
+     ragging, harassment, unwanted messages or touching, threats, abuse, self-harm, in any language), whatever its
+     domain and request type (docs/POLICY.md section 5), or
   a. the router gives domain STUDENT_SUPPORT with request_type needs_human, or
   b. its text REPORTS an incident: someone being ragged, harassed, threatened, assaulted, attacked, abused, bullied
      or stalked (an incident verb aimed at a person: "seniors are ragging me", "I was harassed", "getting threats"),
@@ -11,7 +14,8 @@ caught by trigger a (the router) or not at all.
 
 The student first sees a fixed card: CARD_INTRO, then lines copied word for word from CONTACTS_FILE (card_lines:
 from each CARD_SECTIONS section, its lines before the first person, and every person block that has a contact line
-that is not redacted, keeping the block's heading, designation and unredacted contact lines; a lead-in line ending
+that is not redacted, keeping the block's designation (the role) and unredacted contact lines but not its heading,
+which is the person's name (Milestone 3 C3b: the card shows roles and role mailboxes only, no personal names); a lead-in line ending
 in "reach out to:**" only if such a person follows), the document's title and path as the source, and
 CARD_FALLBACK. If no contact line is found, the card is only CARD_FALLBACK: no address or number is ever written from
 memory. Then the P3 draft to the Student Support office (helpdesk/handoff.py).
@@ -26,7 +30,7 @@ from zenai.paths import KB
 CONTACTS_FILE = KB / "STUDENT_SUPPORT" / "anti-ragging-and-sexual-harassment-contacts.md"
 OFFICE = "STUDENT_SUPPORT"
 CARD_SECTIONS = ("Anti Ragging Committee", "Policy Against Sexual Harassment")  # "## " headings in CONTACTS_FILE
-CARD_INTRO = ("This sounds serious. You can contact these people at Bennett University directly. "
+CARD_INTRO = ("This sounds serious. You can contact these offices at Bennett University directly. "
               "The contacts below are copied from the official list:")
 CARD_FALLBACK = "You can also contact the Student Support office directly."
 
@@ -47,6 +51,8 @@ INCIDENT = re.compile(
 
 def trigger(topic: dict, text: str) -> str:
     """The reason this topic is safety, or "" when it is not."""
+    if topic.get("report") is True:
+        return "safety: router report=true"
     if topic.get("domain") == OFFICE and topic.get("request_type") == "needs_human":
         return "safety: router STUDENT_SUPPORT / needs_human"
     m = INCIDENT.search(" ".join((text or "").replace("’", "'").split()))
@@ -68,7 +74,7 @@ def card_lines(body: str) -> list[str]:
         if block and any(is_contact(x) for x in block):
             out.extend(lead)
             lead.clear()
-            out.extend(x for x in block if x.startswith(("### ", "- **Designation:**")) or is_contact(x))
+            out.extend(x for x in block if x.startswith("- **Designation:**") or is_contact(x))
         block.clear()
 
     for raw in body.splitlines():

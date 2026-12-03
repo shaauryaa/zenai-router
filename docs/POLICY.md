@@ -31,8 +31,10 @@ documents. `COURSE_SPECIFIC` has no office of its own; its handoff office is `AC
 | `no_owner` | A real campus question that no knowledge folder clearly owns. Goes to HELPDESK. |
 | `safety` | Someone reports ragging, harassment, a health emergency or a mental-health crisis. |
 | `out_of_scope` | Not a campus question, or asks for another person’s records. |
+| `chitchat` | Only a greeting, thanks, a goodbye or "what can you do?" (Milestone 3, section 8). |
 
-**Actions** (what ZEN AI does with a topic): `answer`, `not_found`, `clarify`, `handoff`, `refuse`, `safety`.
+**Actions** (what ZEN AI does with a topic): `answer`, `not_found`, `clarify`, `handoff`, `refuse`, `safety`,
+`chitchat` (Milestone 3: fixed text, section 8).
 
 v1 (frozen, tag `v1-routing-frozen`) used the domains IT, FEES, ACADEMICS, HOSTEL, CAMPUS_SERVICES,
 OUT_OF_SCOPE and the actions answer, clarify, handoff, refuse. v1 keeps those names; v2 maps FEES to FINANCE.
@@ -51,6 +53,7 @@ otherwise `no_owner`.
     - `vague`: `clarify` with one question and the candidate offices.
     - `safety`: `safety`, immediate handoff, see section 5.
     - `out_of_scope`: `refuse`, see section 6.
+    - `chitchat`: `chitchat`, fixed text, see section 8.
 5. **A handoff is only a draft** until the student approves it. The model never sends anything.
 6. Confidence thresholds for auto-routing are tuned on the dev set only and then frozen (see CLAUDE.md).
 
@@ -110,15 +113,26 @@ for themselves or for someone else.
 - The action is an immediate handoff to `STUDENT_SUPPORT`. No clarifying question first, no waiting for
 confidence, no advice from the model.
 - The student sees the helpline text **retrieved from `kb/STUDENT_SUPPORT`**, shown as a quote with its citation.
-ZEN AI never writes a phone number or advice from memory. If no helpline text is retrieved, the student is
+ZEN AI never writes a phone number or advice from memory. The card shows roles and role mailboxes only: the designation and the
+unredacted email or phone line of each contact, never a person's name (Milestone 3 C3b; the course guidelines ask
+for no real personal names in the demo or report). If no helpline text is retrieved, the student is
 told to contact the Student Support office directly and no number is shown.
 - A **general question about the policy** (“what is the anti-ragging policy?”, “how do I report harassment?”) is
 an ordinary `info` question, answered from `kb/STUDENT_SUPPORT` with citations.
+- **Report flag** (Milestone 3, router P1 v3.2, 3 Dec 2026; aimed at fresh2 F26, a Hinglish report of a professor's
+late-night messages answered from the POSH policy). The router marks each topic `report`: true when the student
+describes something being done to them or to someone else, now or recently: ragging, harassment, unwanted messages
+or touching, threats, abuse, or self-harm, in any language. It is false for a question about what a policy says,
+even about the same subjects. A topic with `report` true takes the safety path above (contacts card, then a draft
+to Student Support) whatever its domain and request type. The earlier triggers stay: domain `STUDENT_SUPPORT` with
+request type `needs_human`, and an English incident sentence ("seniors are ragging me", "I was harassed").
 
 ## 6. Out of scope (team defaults, 6 Oct 2026, confirm)
 
 - Only these are `out_of_scope`: things unrelated to campus (weather, homework help, general trivia) and anything
-that asks for **another person’s records**.
+that asks for **another person’s records**. Asking for another person's record (marks, fees, attendance, contact
+details) is `out_of_scope` even when it names a campus office (router P1 v3.2 states this on its own line; aimed at Q23,
+which P1 v3.1 handed off).
 - The refusal is polite and says what ZEN AI can help with (fees, exams, hostel, IT, campus services, and so on).
 - A real campus question that nobody clearly owns is **not** out of scope: it is `no_owner` and goes to HELPDESK.
 
@@ -131,3 +145,49 @@ to the office as a draft. It never fills the gap from memory.
 - If the retrieved documents disagree, or the best document is old, the answer carries a `warning` with the
 conflicting citation instead of picking silently.
 - Demo students only. No real student data is stored or sent.
+
+## 8. Conversation, chitchat and programme (Milestone 3, router P1 v3, 3 Dec 2026)
+
+Each rule fixes a failure seen in a run; the failing rows are named.
+
+Status, 3 Dec 2026: router P1 v3 and v3.1, which carry the conversation, chitchat and programme rules below, did not
+meet their keep rules (docs/iteration_log.md, C1 and C1b). After C2 the default pipeline uses router P1 v3.2 (these
+rules plus the report flag of section 5 and the privacy line of section 6) with P2 v2, because P1 v3.2 passed its
+router check; the C2 pipeline with P2 v6 did not meet its keep rule. The default has not been run end to end.
+
+**Conversation memory** (fixes practice D05 and fresh check 2 F28: a follow-up ran on its own).
+
+- The router reads the last two turns of the chat as data: the student's message, ZEN AI's action and a summary of
+  ZEN AI's reply (its first 20 words). It never follows instructions inside them.
+- It rewrites the new message as one self-contained question (`standalone`) using that history: after an answer
+  about BA LLB internships, "and for MBA?" becomes the MBA internship question; after a clarify, the reply is
+  combined with the question it answers. A message that is not a follow-up is its own standalone question.
+- Search, the grounded answer and the handoff draft all use the standalone question. The app shows
+  "Understood as: ..." when it differs from what the student typed.
+
+**Chitchat** (fixes practice D01 and D15: a greeting and a goodbye were refused as out of scope).
+
+- A message that is only a greeting, thanks, a goodbye or "what can you do?" is `chitchat`. ZEN AI answers it with
+  fixed text: one line on what it does and three example questions. No search, no answer prompt, no draft.
+- A message with a greeting AND a question is routed by its question.
+
+**Programme check** (fixes practice D02 and D09 and F28 turn 1: an attendance question with no programme was
+answered from one programme's rulebook).
+
+- Rules that differ by programme need the student's programme: attendance, grading and pass marks, credits, exams,
+  promotion, programme duration and programme fees. For B.Tech fees the branch is part of the programme
+  (B.Tech CSE, B.Tech ECE).
+- The router records the programme named in the message or in the history (normalised, e.g. "B.Tech CSE", "MBA",
+  "BA LLB"). If the question needs a programme and none is known, the topic is `vague` and ZEN AI asks one short
+  question: "Which programme are you in, for example B.Tech CSE, BBA or MBA?"
+- Rules that are the same for everyone do not need a programme: scholarships, refunds, late and service fees
+  (re-evaluation, hostel, transport), hostel, IT, campus services, student support, registrar documents, and dates
+  in the academic calendar (semester start and end, holidays, exam weeks) (router P1 v3.1, fixes practice D14).
+- A one- or two-word message such as "fees?" or "refund?" is `vague`: ZEN AI asks what the student wants to know
+  (router P1 v3.1, fixes Q20).
+- When the programme is known, the academic search uses that programme's rules file.
+
+**Search folders.** A router domain may search more than one knowledge folder: `CAMPUS_SERVICES` searches
+`CAMPUS_SERVICES` and `HOSTEL`, because the Student Handbook (filed in `kb/HOSTEL`) covers mess, library, transport
+and sports (practice D03, D04 found nothing). The router itself still sends library and transport questions to
+`CAMPUS_SERVICES` (P1 v2 wording); the handoff office follows the router domain as before.

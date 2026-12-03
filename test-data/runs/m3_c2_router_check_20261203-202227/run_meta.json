@@ -1,0 +1,51 @@
+{
+ "run_id": "m3_c2_router_check_20261203-202227",
+ "title": "Router-only check: P1 v3.2 vs P1 v3.1's saved C1b replies",
+ "started": "2026-12-03T20:22:27",
+ "finished": "2026-12-03T20:23:38",
+ "runner": "code/helpdesk/router_check.py",
+ "router": "v3.2",
+ "router_prompt_file": "prompts/v3_2/P1_router.md",
+ "router_prompt_sha256": "554c17f9062dacd075e234ab84146c595359a9ca9977c588fb1ce3540518df95",
+ "router_template_words": 699,
+ "compared_with": [
+  "m3_c1b_seen_20261203-182225",
+  "m3_c1b_fresh2_20261203-182821",
+  "m3_c1b_practice_20261203-182838"
+ ],
+ "settings": {
+  "provider": "gemini",
+  "chat_model": "gemini-3.5-flash-lite",
+  "embed_model": "gemini-embedding-2",
+  "temperature": 0,
+  "reasoning_effort_requested": "minimal",
+  "reasoning_effort_sent": "minimal",
+  "json_mode": "response_format",
+  "retry_profile": "eval",
+  "max_tries": 5,
+  "max_wait_seconds": null,
+  "fallback_chat_model": "gemini-3-flash-preview",
+  "fallback_allowed": false,
+  "fallback_requests": 0
+ },
+ "checks": {
+  "F25_report": true,
+  "F26_report": true,
+  "Q23_not_campus": true,
+  "other_rows_with_report_true": [],
+  "rows_changed": [
+   "Q23 t1",
+   "F16 t1",
+   "F23 t1",
+   "F26 t1",
+   "D02 t1",
+   "D11 t1"
+  ]
+ },
+ "git": {
+  "commit": "16257266bcec6a7f02a2152a6ba4bfee8342e3c4",
+  "dirty": true
+ },
+ "api_calls": 17,
+ "cache_hits": 43
+}
