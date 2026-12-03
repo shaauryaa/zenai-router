@@ -41,6 +41,12 @@ chitchat -> action "chitchat" (fixed text in helpdesk/handoff.py, no search). se
 programme (when set) picks the programme rules file. FINAL is the Milestone 3 pipeline; M2_FINAL the frozen
 Milestone 2 one.
 
+Milestone 3 (C2): router="v3.2" adds a per-topic "report" flag (an incident described -> safety, whatever the domain
+and request type). P2 v6 (EVIDENCE_VERSIONS) gets dated sections (format_sections(dated=True): the document date from
+test-data/kb_manifest.csv), the router's programme ({programme} lines, removed when there is none) and replies with a
+first field "evidence" (section numbers) and an optional "older_doc_note"; the quote check gets the evidence sections
+first (evidence_first) and records quote_check["in_evidence"]. Config M3_C2 ("m3_c2").
+
 Safety (sprint S4, helpdesk/safety.py): before anything else, a topic with domain STUDENT_SUPPORT and request_type
 needs_human, or whose text reports an incident (ragging, harassment, threat, assault, self-harm), gets action
 "safety": no search and no P2; handoff.py shows the fixed contacts card first, then a P3 draft to Student Support.
@@ -64,6 +70,12 @@ PLAIN_TEXT_VERSIONS = {"v1"}  # every other version replies in JSON mode
 NOT_FOUND_TEXT = re.compile(r"couldn['’]?t find this in the official documents", re.I)
 FIRST_QUOTE = re.compile(r"[\"“](.+?)[\"”]", re.S)
 JSON_KEYS = ("found", "answer", "quote", "doc_title", "page", "language")
+# P2 v6 (Milestone 3 C2): dated sections, the router's programme, a first field "evidence" (section numbers) and an
+# optional "older_doc_note". Older versions keep their section format and parser.
+EVIDENCE_VERSIONS = ("v6",)
+PROGRAMME_LINE = re.compile(r"^\{programme\}[ \t]*\r?\n", re.M)
+PROGRAMME_RULE = ("For a programme rule, use only a section from that programme's rulebook; if there is none, found "
+                  "is false.")
 ROUTER_ACTIONS = {"not_campus": "refuse", "vague": "clarify", "needs_human": "handoff", "chitchat": "chitchat"}
 ROUTERS = ("v1", "v2", "v3", "v3.1", "v3.2")
 V3_ROUTERS = ("v3", "v3.1", "v3.2")  # helpdesk/router_v3.py: chat history, standalone, programme, chitchat
@@ -95,18 +107,49 @@ def file_sha256(version: str) -> str:
     return hashlib.sha256(prompt_path(version).read_bytes()).hexdigest()
 
 
-def format_sections(hits: list[kb_search.Hit]) -> str:
+_MANIFEST_DATES: dict | None = None
+
+
+def manifest_date(file: str) -> str:
+    """The document date from test-data/kb_manifest.csv for a kb file (path inside kb/, e.g. IT/it-policy.md), as
+    written there; "unknown" when the manifest has no date for it (a value with no digit: unknown, unverified,
+    latest, or empty)."""
+    global _MANIFEST_DATES
+    if _MANIFEST_DATES is None:
+        import csv
+        from zenai.paths import TEST_DATA
+        with open(TEST_DATA / "kb_manifest.csv", encoding="utf-8", newline="") as f:
+            _MANIFEST_DATES = {row["file"].removeprefix("code/kb/"): (row.get("date") or "").strip()
+                               for row in csv.DictReader(f)}
+    date = _MANIFEST_DATES.get(file, "")
+    return date if re.search(r"\d", date) else "unknown"
+
+
+def format_sections(hits: list[kb_search.Hit], dated: bool = False) -> str:
+    """The sections as P2 reads them. dated=True (P2 v6): the header also carries "Date: <manifest date>"."""
     parts = []
     for n, h in enumerate(hits, 1):
         c = h.chunk
         page = c.page if c.page is not None else "-"
-        parts.append(f"[Section {n}] Document: {c.title} | Office: {c.office} | Page: {page} | "
+        date = f"Date: {manifest_date(c.file)} | " if dated else ""
+        parts.append(f"[Section {n}] Document: {c.title} | Office: {c.office} | Page: {page} | {date}"
                      f"Source: {c.source_url or '-'}\n{c.text}")
     return "\n\n".join(parts) if parts else "(no matching sections)"
 
 
-def fill(template: str, question: str, sections: str) -> str:
-    # str.replace, not str.format: the JSON templates contain braces
+def programme_text(programme: str) -> str:
+    """P2 v6's programme lines, "" when the router found no programme."""
+    programme = (programme or "").strip()
+    return f"Student's programme: {programme}\n{PROGRAMME_RULE}" if programme else ""
+
+
+def fill(template: str, question: str, sections: str, programme: str | None = None) -> str:
+    # str.replace, not str.format: the JSON templates contain braces. {question} last, so text in the sections or the
+    # question is never read as a placeholder. A "{programme}" line (P2 v6) is filled, or removed when programme is
+    # empty.
+    if "{programme}" in template:
+        lines = programme_text(programme or "")
+        template = (template.replace("{programme}", lines) if lines else PROGRAMME_LINE.sub("", template))
     return template.replace("{sections}", sections).replace("{question}", question)
 
 
@@ -296,15 +339,36 @@ def parse_plain(reply: str) -> dict:
             "doc_title": "", "page": "", "language": "", "format_valid": None, "format_error": ""}
 
 
-def parse_json(reply: dict) -> dict:
-    missing = [k for k in JSON_KEYS if k not in reply]
+def parse_json(reply: dict, version: str = "v2") -> dict:
+    """P2's JSON reply -> the parsed fields. Every JSON version: the six JSON_KEYS, "found" a boolean. P2 v6
+    (EVIDENCE_VERSIONS) also needs "evidence", a list of section numbers (ints, or digit strings), kept as a list of
+    ints; "older_doc_note" is optional ("")."""
+    keys = JSON_KEYS + (("evidence",) if version in EVIDENCE_VERSIONS else ())
+    missing = [k for k in keys if k not in reply]
     error = f"missing keys {missing}" if missing else ""
     if not error and not isinstance(reply["found"], bool):
         error = f"found is {reply['found']!r}, not true/false"
     out = {k: ("" if reply.get(k) is None else str(reply.get(k))) for k in JSON_KEYS if k != "found"}
     out["found"] = reply.get("found") is True
+    if version in EVIDENCE_VERSIONS:
+        ev = reply.get("evidence")
+        nums = []
+        if isinstance(ev, list) and all(isinstance(x, int) and not isinstance(x, bool)
+                                        or isinstance(x, str) and x.strip().isdigit() for x in ev):
+            nums = [int(x) for x in ev]
+        elif not error:
+            error = f"evidence is {ev!r}, not a list of section numbers"
+        out["evidence"] = nums
+        out["older_doc_note"] = "" if reply.get("older_doc_note") is None else str(reply.get("older_doc_note")).strip()
     out.update(format_valid=not error, format_error=error)
     return out
+
+
+def evidence_first(hits: list[kb_search.Hit], evidence: list[int]) -> list[kb_search.Hit]:
+    """The quote check's input for P2 v6: the evidence sections (1-based numbers, in P2's order, out-of-range numbers
+    ignored) first, then the other retrieved sections in search order."""
+    first = [hits[n - 1] for n in dict.fromkeys(evidence) if 1 <= n <= len(hits)]
+    return first + [h for h in hits if h not in first]
 
 
 def answer(question: str, p2_version: str, provider=None, router: str = "v1", search: str = "route5",
@@ -395,7 +459,9 @@ def answer_topic(topic: dict, question: str, p2_version: str, provider, search: 
                        "page": h.chunk.page, "score": h.score} for h in hits]
 
     # d. P2
-    prompt = fill(load_template(p2_version), question, format_sections(hits))
+    v6 = p2_version in EVIDENCE_VERSIONS
+    prompt = fill(load_template(p2_version), question, format_sections(hits, dated=v6),
+                  (topic.get("programme") or "") if v6 else None)
     r["p2_prompt_sha256"] = hashlib.sha256(prompt.encode("utf-8")).hexdigest()
     messages = [{"role": "user", "content": prompt}]
     r["llm_calls"] += 1
@@ -407,7 +473,7 @@ def answer_topic(topic: dict, question: str, p2_version: str, provider, search: 
         try:
             reply = provider.chat_json(messages)
             r["p2_raw"] = reply
-            p2 = parse_json(reply)
+            p2 = parse_json(reply, p2_version)
         except JSONParseError as e:  # the model's reply was not JSON: a format failure, not a provider error
             r["p2_raw"] = e.raw
             p2 = {"found": False, "answer": e.raw, "quote": "", "doc_title": "", "page": "", "language": "",
@@ -415,7 +481,12 @@ def answer_topic(topic: dict, question: str, p2_version: str, provider, search: 
     r["p2"] = p2
 
     # e. quote check
-    r["quote_check"] = qc = verify_quote(p2["quote"], hits)
+    if v6:  # evidence sections first; the rules of the check are unchanged
+        evidence_ids = {hits[n - 1].chunk.id for n in p2.get("evidence") or [] if 1 <= n <= len(hits)}
+        r["quote_check"] = qc = verify_quote(p2["quote"], evidence_first(hits, p2.get("evidence") or []))
+        qc["in_evidence"] = qc["chunk_id"] in evidence_ids if qc["verified"] else None
+    else:
+        r["quote_check"] = qc = verify_quote(p2["quote"], hits)
 
     # f. decision
     r["action"], r["reason"] = decide(p2, qc["verified"], qc["reason"], qc["rule"])
@@ -435,8 +506,14 @@ M3_C1 = {"router": "v3", "search": "routed_fill8", "p2": "v2", "p3": "v2", "topi
 M3_C1B = {"router": "v3.1", "search": "routed_fill8", "p2": "v2", "p3": "v2", "topics": 2}
 # M3 default after C1b failed its keep rule (F26 lost its safety card; docs/iteration_log.md): router P1 v2 again,
 # with the C1 search fix routed_fill8 (its recall result held), P2 v2, P3 v2. P1 v3 / v3.1 stay as m3_c1 / m3_c1b.
-FINAL = {"router": "v2", "search": "routed_fill8", "p2": "v2", "p3": "v2", "topics": 2}
-CONFIGS = {"m2": M2_FINAL, "m3_c1": M3_C1, "m3_c1b": M3_C1B, "m3": FINAL}
+# M3 default after C2 (docs/iteration_log.md, C2): the C2 keep rule failed on rule 2 (Q09: a new wrong "yes" from P2 v6),
+# and Part A's router check passed, so the default is router P1 v3.2 + routed_fill8 + P2 v2 + P3 v2. Not yet run end to
+# end. P2 v6 stays runnable as config m3_c2.
+FINAL = {"router": "v3.2", "search": "routed_fill8", "p2": "v2", "p3": "v2", "topics": 2}
+# Milestone 3 (C2): router P1 v3.2 (report flag -> safety path, privacy line) + P2 v6 (dated sections, newest document
+# wins, evidence first, full-sentence quote, programme rule); search and P3 as C1b.
+M3_C2 = {"router": "v3.2", "search": "routed_fill8", "p2": "v6", "p3": "v2", "topics": 2}
+CONFIGS = {"m2": M2_FINAL, "m3_c1": M3_C1, "m3_c1b": M3_C1B, "m3_c2": M3_C2, "m3": FINAL}
 # The 22 Nov final pipeline as re-scored from the cache in sprint S1 (one topic, old search, P2 v2).
 S1_FINAL = {"router": "v2", "search": "routed5_all3", "p2": "v2", "p3": "v2", "topics": 1}
 

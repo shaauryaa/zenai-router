@@ -532,6 +532,9 @@ def older_year(date: str | None) -> int | None:
 def show_answer(r: dict, n: int) -> None:
     p2, qc = r["p2"], r["quote_check"]
     st.markdown(p2["answer"])
+    if (p2.get("older_doc_note") or "").strip():  # P2 v6: the newest document won; an older one said otherwise
+        st.html(f'<div class="zen-warn" role="note"><span aria-hidden="true">!</span>'
+                f'{esc(p2["older_doc_note"].strip())}</div>')
     c = chunk_by_id(qc.get("chunk_id"))
     with st.container(key=f"src_{n}"):
         st.html('<div class="zen-card-head">Source</div>')
@@ -641,6 +644,12 @@ def show_details(r: dict, topic: dict | None, all_topics: list[dict], calls_labe
         else:
             st.markdown("Not run: the router decided without searching.")
         st.markdown(f"**Step 3. Grounded answer (P2 {pipeline.FINAL['p2']}), raw reply**")
+        evidence = (r.get("p2") or {}).get("evidence")
+        if evidence is not None:  # P2 v6: the sections P2 says state the rule (numbers as in the Step 2 table)
+            hits = r.get("retrieval") or []
+            st.markdown("Evidence sections: " + (", ".join(
+                f"#{n} " + (f"{hits[n - 1]['title']} p.{hits[n - 1]['page']}" if 1 <= n <= len(hits) else "(not retrieved)")
+                for n in evidence) or "none"))
         raw = r.get("p2_raw")
         if isinstance(raw, dict):
             st.json(raw)
@@ -656,6 +665,8 @@ def show_details(r: dict, topic: dict | None, all_topics: list[dict], calls_labe
             st.markdown(f"Verified: `{qc['verified']}`"
                         + (f" · rule: {rule.get(qc['rule'], qc['rule'])}" if qc.get("rule") else "")
                         + f" · section: `{qc.get('chunk_id') or '-'}`"
+                        + ("" if qc.get("in_evidence") is None
+                           else " · in an evidence section" if qc["in_evidence"] else " · not an evidence section")
                         + (f" · reason: {qc['reason']}" if qc.get("reason") else ""))
         else:
             st.markdown("Not run.")

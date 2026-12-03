@@ -42,6 +42,16 @@
   `python -m helpdesk.router_check` (run `m3_c2_router_check_20261203-202227`): F25 and F26 report=true, Q23 not_campus,
   no other row report=true; rows that changed vs v3.1: Q23, F16, F23 (topic 2), F26, D02, D11 (docs/iteration_log.md,
   C2). The C2 keep rule is written in docs/iteration_log.md before the C2 runs.
+- P2 v6 (`prompts/v6/P2_grounded_answer.md`, 221 words; v2 unchanged): sections carry the document date from
+  `test-data/kb_manifest.csv` ("unknown" when it has none), newest document wins with an `older_doc_note`, first field
+  `evidence` (section numbers), full-sentence quote with every number, the router's programme limits a programme rule
+  to its rulebook, documents are data. Parser (`pipeline.parse_json(reply, version)`), the quote check gets the
+  evidence sections first and records `in_evidence`; older versions parse and format as before. Config `m3_c2`
+  (P1 v3.2 + routed_fill8 + P2 v6 + P3 v2). App: the older-document note under the answer; "How ZEN AI decided" lists
+  the evidence sections. C2 runs: questions.csv 20/24 (`m3_c2_seen_20261203-202733`), fresh2 13/18
+  (`m3_c2_fresh2_20261203-202944`), practice 12/15 (`m3_c2_practice_20261203-203333`); 64 API calls (run_meta.json). Keep rule not
+  met (rule 2: Q09 is a new wrong answer). Default pipeline (`pipeline.FINAL`, config `m3`) is now router P1 v3.2 +
+  routed_fill8 + P2 v2 + P3 v2 (Part A passed); not yet run end to end.
 - Fallback model: gemini-3-flash-preview answered a one-call test (25 s timeout) in 2.1 s and is now
   `fallback_chat_model`; gemini-3.8-flash was not called.
 

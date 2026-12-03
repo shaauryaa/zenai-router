@@ -159,7 +159,7 @@ def test_standalone_goes_to_p2_and_programme_to_search():
 
 def test_m2_pipeline_unchanged_by_v3():
     assert pipeline.CONFIGS["m2"]["router"] == "v2" and pipeline.CONFIGS["m3_c1"]["router"] == "v3"
-    assert pipeline.CONFIGS["m3"]["router"] == "v2" and pipeline.CONFIGS["m3"]["search"] == "routed_fill8"
+    assert pipeline.CONFIGS["m3"]["router"] == "v3.2" and pipeline.CONFIGS["m3"]["search"] == "routed_fill8"
 
 
 # ---- search routed_fill8 ----

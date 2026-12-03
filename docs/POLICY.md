@@ -149,8 +149,9 @@ conflicting citation instead of picking silently.
 Each rule fixes a failure seen in a run; the failing rows are named.
 
 Status, 3 Dec 2026: router P1 v3 and v3.1, which carry the conversation, chitchat and programme rules below, did not
-meet their keep rules (docs/iteration_log.md, C1 and C1b). The default pipeline uses router P1 v2 again, so these
-rules are not in it; only the search folders rule (last paragraph) is.
+meet their keep rules (docs/iteration_log.md, C1 and C1b). After C2 the default pipeline uses router P1 v3.2 (these
+rules plus the report flag of section 5 and the privacy line of section 6) with P2 v2, because P1 v3.2 passed its
+router check; the C2 pipeline with P2 v6 did not meet its keep rule. The default has not been run end to end.
 
 **Conversation memory** (fixes practice D05 and fresh check 2 F28: a follow-up ran on its own).
 

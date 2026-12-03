@@ -103,7 +103,8 @@ def test_final_config_is_two_topics_with_programme_search_and_p2_v2():
     assert pipeline.M2_FINAL == {"router": "v2", "search": "routed5_all3_prog", "p2": "v2", "p3": "v2", "topics": 2}
     assert pipeline.M3_C1 == {"router": "v3", "search": "routed_fill8", "p2": "v2", "p3": "v2", "topics": 2}
     assert pipeline.M3_C1B == {"router": "v3.1", "search": "routed_fill8", "p2": "v2", "p3": "v2", "topics": 2}
-    assert pipeline.FINAL == {"router": "v2", "search": "routed_fill8", "p2": "v2", "p3": "v2", "topics": 2}
+    assert pipeline.FINAL == {"router": "v3.2", "search": "routed_fill8", "p2": "v2", "p3": "v2", "topics": 2}
+    assert pipeline.M3_C2 == {"router": "v3.2", "search": "routed_fill8", "p2": "v6", "p3": "v2", "topics": 2}
 
 
 def test_two_info_topics_each_get_their_own_search_and_p2():
