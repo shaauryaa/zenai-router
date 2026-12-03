@@ -416,10 +416,18 @@ def final_answer(question: str, provider=None, config: dict | None = None) -> di
     config["topics"] == 2: with two or more topics, topics 1 and 2 are each handled on their own (P2 and P3 get the
     topic's own text) and out["topic_results"] lists both; the top-level fields stay topic 1's; a note lists any
     topic after the second. A one-topic message is handled exactly as with topics == 1, plus topic_results."""
-    from helpdesk import handoff  # local import: handoff.py does not import this module
-
-    cfg = config or FINAL
     provider = provider or default_provider()
+    used = getattr(provider, "models_used", None)
+    start = len(used) if used is not None else 0
+    out = _final_answer(question, provider, config or FINAL)
+    # which chat model answered this row's calls ("a+b" if the fallback answered some of them; None: no LLM call)
+    models = list(dict.fromkeys(used[start:])) if used is not None else []
+    out["model_used"] = "+".join(models) or None
+    return out
+
+
+def _final_answer(question: str, provider, cfg: dict) -> dict:
+    from helpdesk import handoff  # local import: handoff.py does not import this module
     n = cfg.get("topics", 1)
     out = answer(question, cfg["p2"], provider, router=cfg["router"], search=cfg["search"], own_topic_text=n >= 2)
     out = handoff.finish(out, provider, answered=n)

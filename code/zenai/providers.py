@@ -3,6 +3,12 @@
 Every LLM and embedding call in the project goes through Provider (or FakeProvider in tests).
 Responses are cached on disk in .cache/, keyed by sha256 of (provider, model, request payload),
 so re-running the same request never costs quota.
+
+Fallback chat model (Milestone 3, live demo safety net): if a chat request to the main model still fails after the
+retries (a ProviderError other than DailyCapError, our own daily cap), the same request is sent once to
+`fallback_chat_model` from config.yaml. Its reply is cached under the fallback model's own key. Evaluation runs set
+allow_fallback = False, so every report number comes from the main model. `models_used` lists the model that
+answered each chat call (cache hits included), in order.
 """
 from __future__ import annotations
 
@@ -34,6 +40,10 @@ class ProviderError(RuntimeError):
 
 class QuotaError(ProviderError):
     pass
+
+
+class DailyCapError(QuotaError):
+    """Our own daily request cap (config.yaml *_requests_per_day) is reached. The fallback model is never tried."""
 
 
 class JSONParseError(ProviderError):
@@ -144,11 +154,15 @@ class Provider:
     throttling and retries. The provider is chosen by resolve_provider_cfg()."""
 
     def __init__(self, cfg: dict, cache_dir: Path | None = None, client: Any = None,
-                 sleep: Callable[[float], None] = time.sleep):
+                 sleep: Callable[[float], None] = time.sleep, allow_fallback: bool = True):
         p = resolve_provider_cfg(cfg)
         self.name = p["name"]
         self.embed_dim = p.get("embed_dim")  # when set, every embedding must have this length
         self.chat_model = p["chat_model"]
+        self.fallback_chat_model = p.get("fallback_chat_model")
+        self.allow_fallback = allow_fallback  # evaluation runners set this to False
+        self.models_used: list[str] = []  # the model that answered each chat call, in order
+        self.fallbacks: list[dict] = []  # one entry per request answered by the fallback model
         self.embed_model = p["embed_model"]
         self.temperature = p.get("temperature", 0)
         self.reasoning_effort = p.get("reasoning_effort")
@@ -206,14 +220,16 @@ class Provider:
 
     # ---- network ----
 
-    def _request(self, kind: str, fn: Callable[[], Any]) -> Any:
-        """Send one request with throttling, daily cap check and backoff on 429/5xx."""
+    def _request(self, kind: str, fn: Callable[[], Any], tries: int | None = None) -> Any:
+        """Send one request with throttling, daily cap check and backoff on 429/5xx (at most `tries` attempts,
+        default max_tries)."""
+        tries = tries or self.max_tries
         cap = self.daily_caps[kind]
         if cap is not None and self.usage.count(kind) >= cap:
-            raise QuotaError(f"daily {kind} cap of {cap} requests reached (counted in {self.usage.path}); "
+            raise DailyCapError(f"daily {kind} cap of {cap} requests reached (counted in {self.usage.path}); "
                              "try again after the quota resets at midnight Pacific time")
         last: openai.APIStatusError | None = None
-        for attempt in range(self.max_tries):
+        for attempt in range(tries):
             self.limiters[kind].wait()
             self.calls_made += 1
             try:
@@ -224,7 +240,7 @@ class Provider:
                 last = e
                 if "perday" in str(e).lower():
                     break  # waiting will not help with a daily quota
-                if attempt < self.max_tries - 1:
+                if attempt < tries - 1:
                     self.sleep(max(_retry_after_seconds(e), 2.0 * 2 ** attempt))
                 continue
             self.usage.add(kind)
@@ -235,34 +251,46 @@ class Provider:
 
     def chat_json(self, messages: list[dict]) -> dict:
         """Send a chat request asking for JSON and return the parsed object (raises JSONParseError)."""
-        payload = {"model": self.chat_model, "messages": messages, "temperature": self.temperature,
-                   "response_format": {"type": "json_object"}, "reasoning_effort": self.reasoning_effort}
-        key = self._key(payload)
-        hit = self._cache_get(key)
-        if hit is not None:
-            self.cache_hits += 1
-            return extract_json(hit["content"])
-        content, sent = self._chat_network(messages)
-        self._cache_put(key, {"content": content, "sent": sent})
-        return extract_json(content)
+        return extract_json(self._chat(messages, want_json=True))
 
     def chat_text(self, messages: list[dict]) -> str:
         """Send a chat request and return the reply as plain text (used for grounded answers and drafts).
         Cached like chat_json; the cache key has no response_format, so the two never collide."""
-        payload = {"model": self.chat_model, "messages": messages, "temperature": self.temperature,
+        return self._chat(messages, want_json=False)
+
+    def _chat(self, messages: list[dict], want_json: bool) -> str:
+        """The reply text from the main model; after its retries fail, from the fallback model (one try)."""
+        try:
+            return self._chat_with(self.chat_model, messages, want_json)
+        except DailyCapError:
+            raise
+        except ProviderError as e:
+            fallback = self.fallback_chat_model
+            if not (self.allow_fallback and fallback and fallback != self.chat_model):
+                raise
+            self.fallbacks.append({"from": self.chat_model, "to": fallback, "error": str(e)[:300]})
+            return self._chat_with(fallback, messages, want_json, tries=1)
+
+    def _chat_with(self, model: str, messages: list[dict], want_json: bool, tries: int | None = None) -> str:
+        payload = {"model": model, "messages": messages, "temperature": self.temperature,
                    "reasoning_effort": self.reasoning_effort}
+        if want_json:
+            payload["response_format"] = {"type": "json_object"}
         key = self._key(payload)
         hit = self._cache_get(key)
         if hit is not None:
             self.cache_hits += 1
-            return hit["content"]
-        content, sent = self._chat_network(messages, want_json=False)
-        self._cache_put(key, {"content": content, "sent": sent})
-        return content
+        else:
+            content, sent = self._chat_network(messages, want_json=want_json, model=model, tries=tries)
+            hit = {"content": content, "sent": sent}
+            self._cache_put(key, hit)
+        self.models_used.append(model)
+        return hit["content"]
 
-    def _chat_network(self, messages: list[dict], want_json: bool = True) -> tuple[str, dict]:
+    def _chat_network(self, messages: list[dict], want_json: bool = True, model: str | None = None,
+                      tries: int | None = None) -> tuple[str, dict]:
         while True:
-            kwargs: dict[str, Any] = {"model": self.chat_model, "temperature": self.temperature}
+            kwargs: dict[str, Any] = {"model": model or self.chat_model, "temperature": self.temperature}
             if not want_json:
                 kwargs["messages"] = messages
             elif self.json_mode:
@@ -273,7 +301,7 @@ class Provider:
             if self.effort_active:
                 kwargs["reasoning_effort"] = self.reasoning_effort
             try:
-                resp = self._request("chat", lambda: self.client.chat.completions.create(**kwargs))
+                resp = self._request("chat", lambda: self.client.chat.completions.create(**kwargs), tries=tries)
             except openai.BadRequestError as e:
                 msg = str(e).lower()
                 if self.effort_active and ("reasoning" in msg or "thinking" in msg):
@@ -329,7 +357,9 @@ class Provider:
                 "temperature": self.temperature,
                 "reasoning_effort_requested": self.reasoning_effort,
                 "reasoning_effort_sent": self.reasoning_effort if self.effort_active else None,
-                "json_mode": "response_format" if self.json_mode else "prompt_instruction"}
+                "json_mode": "response_format" if self.json_mode else "prompt_instruction",
+                "fallback_chat_model": self.fallback_chat_model, "fallback_allowed": self.allow_fallback,
+                "fallback_requests": len(self.fallbacks)}
         if self.embed_dim is not None:
             meta["embed_dim"] = self.embed_dim
         return meta
@@ -373,6 +403,7 @@ class FakeProvider:
         self.embed_dim = embed_dim
         self.chat_requests: list[list[dict]] = []
         self.text_requests: list[list[dict]] = []
+        self.models_used: list[str] = []
         self.embed_requests: list[list[str]] = []
         self.calls_made = 0
         self.cache_hits = 0
@@ -380,12 +411,14 @@ class FakeProvider:
     def chat_json(self, messages: list[dict]) -> dict:
         self.calls_made += 1
         self.chat_requests.append(messages)
+        self.models_used.append(self.chat_model)
         reply = self.chat_fn(messages) if self.chat_fn else self.chat_replies.pop(0)
         return reply if isinstance(reply, dict) else extract_json(reply)
 
     def chat_text(self, messages: list[dict]) -> str:
         self.calls_made += 1
         self.text_requests.append(messages)
+        self.models_used.append(self.chat_model)
         return self.text_fn(messages) if self.text_fn else self.text_replies.pop(0)
 
     def check_embed_dim(self) -> int:

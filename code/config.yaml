@@ -2,6 +2,9 @@ provider:
   name: gemini
   base_url: https://generativelanguage.googleapis.com/v1beta/openai/
   chat_model: gemini-3.5-flash-lite
+  # Live-demo safety net: a chat request that still fails after the retries (not our own daily cap) is sent once to
+  # this model. Closest non-Lite Flash model the key can use (models.list, 03/12/2026). Evaluation runs never use it.
+  fallback_chat_model: gemini-3.5-flash
   embed_model: gemini-embedding-2
   api_key_env: GEMINI_API_KEY
   temperature: 0
