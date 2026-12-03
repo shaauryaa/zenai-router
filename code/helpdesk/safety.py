@@ -1,6 +1,9 @@
 """Safety card (Milestone 2 sprint S4; docs/POLICY.md section 5). No LLM call.
 
 A topic is `safety` when
+  r. router P1 v3.2 marks it "report": true (the student describes something being done to them or someone else:
+     ragging, harassment, unwanted messages or touching, threats, abuse, self-harm, in any language), whatever its
+     domain and request type (docs/POLICY.md section 5), or
   a. the router gives domain STUDENT_SUPPORT with request_type needs_human, or
   b. its text REPORTS an incident: someone being ragged, harassed, threatened, assaulted, attacked, abused, bullied
      or stalked (an incident verb aimed at a person: "seniors are ragging me", "I was harassed", "getting threats"),
@@ -47,6 +50,8 @@ INCIDENT = re.compile(
 
 def trigger(topic: dict, text: str) -> str:
     """The reason this topic is safety, or "" when it is not."""
+    if topic.get("report") is True:
+        return "safety: router report=true"
     if topic.get("domain") == OFFICE and topic.get("request_type") == "needs_human":
         return "safety: router STUDENT_SUPPORT / needs_human"
     m = INCIDENT.search(" ".join((text or "").replace("’", "'").split()))

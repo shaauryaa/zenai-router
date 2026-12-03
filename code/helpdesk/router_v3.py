@@ -1,5 +1,6 @@
 """Router P1 v3 (Milestone 3): prompts/v3/P1_router.md, and P1 v3.1 (prompts/v3_1/P1_router.md: same code, another
-template, version="v3.1"). P1 v2 (helpdesk/router_v2.py) is unchanged.
+template, version="v3.1"), and P1 v3.2 (prompts/v3_2/P1_router.md, version="v3.2": adds the per-topic boolean
+"report", an incident report -> safety path in helpdesk/safety.py). P1 v2 (helpdesk/router_v2.py) is unchanged.
 
 Same call pattern as v2: system prompt + user message, JSON mode, one retry with the error on an unusable reply,
 then a fallback topic with domain and request_type None (-> handoff). The user message is
@@ -22,7 +23,8 @@ from zenai.providers import JSONParseError
 
 TEMPLATE_MARKER = "<!-- TEMPLATE -->"
 PROMPT_FILE = PROMPTS / "v3" / "P1_router.md"
-PROMPT_FILES = {"v3": PROMPT_FILE, "v3.1": PROMPTS / "v3_1" / "P1_router.md"}  # same code, two templates
+PROMPT_FILES = {"v3": PROMPT_FILE, "v3.1": PROMPTS / "v3_1" / "P1_router.md",
+                "v3.2": PROMPTS / "v3_2" / "P1_router.md"}  # same code, three templates
 
 DomainV3 = Literal["IT", "FEES", "ACADEMICS", "HOSTEL", "CAMPUS_SERVICES", "STUDENT_SUPPORT", "OUT_OF_SCOPE"]
 RequestTypeV3 = Literal["info", "needs_human", "vague", "not_campus", "chitchat"]
@@ -34,6 +36,7 @@ class TopicV3(BaseModel):
     request_type: RequestTypeV3 | None
     search_query: str = ""
     ask: str = ""
+    report: bool = False  # P1 v3.2: the student describes an incident (docs/POLICY.md section 5); v3 / v3.1 never set it
     reason: str = ""
 
 

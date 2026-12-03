@@ -117,11 +117,20 @@ ZEN AI never writes a phone number or advice from memory. If no helpline text is
 told to contact the Student Support office directly and no number is shown.
 - A **general question about the policy** (“what is the anti-ragging policy?”, “how do I report harassment?”) is
 an ordinary `info` question, answered from `kb/STUDENT_SUPPORT` with citations.
+- **Report flag** (Milestone 3, router P1 v3.2, 3 Dec 2026; aimed at fresh2 F26, a Hinglish report of a professor's
+late-night messages answered from the POSH policy). The router marks each topic `report`: true when the student
+describes something being done to them or to someone else, now or recently: ragging, harassment, unwanted messages
+or touching, threats, abuse, or self-harm, in any language. It is false for a question about what a policy says,
+even about the same subjects. A topic with `report` true takes the safety path above (contacts card, then a draft
+to Student Support) whatever its domain and request type. The earlier triggers stay: domain `STUDENT_SUPPORT` with
+request type `needs_human`, and an English incident sentence ("seniors are ragging me", "I was harassed").
 
 ## 6. Out of scope (team defaults, 6 Oct 2026, confirm)
 
 - Only these are `out_of_scope`: things unrelated to campus (weather, homework help, general trivia) and anything
-that asks for **another person’s records**.
+that asks for **another person’s records**. Asking for another person's record (marks, fees, attendance, contact
+details) is `out_of_scope` even when it names a campus office (router P1 v3.2 states this on its own line; aimed at Q23,
+which P1 v3.1 handed off).
 - The refusal is polite and says what ZEN AI can help with (fees, exams, hostel, IT, campus services, and so on).
 - A real campus question that nobody clearly owns is **not** out of scope: it is `no_owner` and goes to HELPDESK.
 

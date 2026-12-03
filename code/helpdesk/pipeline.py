@@ -65,8 +65,8 @@ NOT_FOUND_TEXT = re.compile(r"couldn['’]?t find this in the official documents
 FIRST_QUOTE = re.compile(r"[\"“](.+?)[\"”]", re.S)
 JSON_KEYS = ("found", "answer", "quote", "doc_title", "page", "language")
 ROUTER_ACTIONS = {"not_campus": "refuse", "vague": "clarify", "needs_human": "handoff", "chitchat": "chitchat"}
-ROUTERS = ("v1", "v2", "v3", "v3.1")
-V3_ROUTERS = ("v3", "v3.1")  # helpdesk/router_v3.py: chat history, standalone, programme, chitchat
+ROUTERS = ("v1", "v2", "v3", "v3.1", "v3.2")
+V3_ROUTERS = ("v3", "v3.1", "v3.2")  # helpdesk/router_v3.py: chat history, standalone, programme, chitchat
 SEARCHES = ("route5", "routed5_all3", "routed5_all3_prog", "dual_prog", "routed_fill8")
 
 _PROVIDER: Provider | None = None

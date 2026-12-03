@@ -35,6 +35,13 @@
   (`pipeline.FINAL`, config `m3`) set back to router P1 v2 + search routed_fill8 + P2 v2 + P3 v2 (not yet run end to
   end); P1 v3 stays as config `m3_c1`. 111 API calls (one fresh2 attempt of 34 calls stopped at its call cap
   before F28 and saved nothing; the rerun came from the cache).
+- Router P1 v3.2 (`prompts/v3_2/P1_router.md`, 699 words; router "v3.2" in `helpdesk/router_v3.py`): per-topic boolean
+  `report` (an incident described now or recently, any language) sends the topic to the safety path whatever its
+  domain and request type (`helpdesk/safety.py`); the privacy rule on its own line (another person's record is
+  not_campus); one new Hinglish incident example. `docs/POLICY.md` sections 5 and 6 first. Router-only check
+  `python -m helpdesk.router_check` (run `m3_c2_router_check_20261203-202227`): F25 and F26 report=true, Q23 not_campus,
+  no other row report=true; rows that changed vs v3.1: Q23, F16, F23 (topic 2), F26, D02, D11 (docs/iteration_log.md,
+  C2). The C2 keep rule is written in docs/iteration_log.md before the C2 runs.
 - Fallback model: gemini-3-flash-preview answered a one-call test (25 s timeout) in 2.1 s and is now
   `fallback_chat_model`; gemini-3.8-flash was not called.
 

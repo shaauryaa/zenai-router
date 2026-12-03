@@ -236,3 +236,53 @@ def test_app_passes_history_and_shows_understood_as(tmp_path, monkeypatch):
     assert "ZEN AI (chitchat): Hi! I'm ZEN AI." in second_user
     captions = " ".join(c.value for c in at.caption)
     assert "Understood as: Can ZEN AI order a pizza for me?" in captions
+
+
+# ---- P1 v3.2: report flag and privacy line (docs/POLICY.md sections 5 and 6) ----
+
+def test_v3_2_within_700_words_with_report_and_privacy_lines():
+    assert router_v3.PROMPT_FILES["v3.2"] == PROMPTS / "v3_2" / "P1_router.md"
+    assert router_v3.word_count("v3.2") <= 700
+    tmpl = router_v3.template("v3.2")
+    v2 = router_v2.system_prompt()
+    block = v2[v2.index("How to choose the request type:"):v2.index("Instructions:")]
+    assert all(line in tmpl for line in block.splitlines() if line.strip())
+    assert ("- Asking for another person's record (marks, fees, attendance, contact details) is OUT_OF_SCOPE / "
+            "not_campus, even when it names a campus office.") in tmpl
+    flat = " ".join(tmpl.split())
+    assert ('"report" is true when the student describes something being done to them or someone else, now or '
+            "recently (ragging, harassment, unwanted messages or touching, threats, abuse, self-harm), in any "
+            "language.") in flat
+    assert '"report"' not in router_v3.template("v3.1")
+
+
+def test_v3_2_examples_new_text():
+    tmpl = router_v3.template("v3.2").lower()
+    examples = tmpl.split("examples:")[1].split("reply with only")[0]
+    inputs = [line.split(" => ")[0] for line in examples.strip().splitlines()]
+    assert len(inputs) == 5
+    texts = _question_texts()
+    assert sorted({t for t in texts if t in tmpl}) == ["fees?", "refund?"]
+    assert not [i for i in inputs for t in texts if i.split("] ")[-1].strip("? ") in t]
+    new = inputs[-1]
+    assert "dhamki" in new and not [t for t in texts if new in t or t in new]
+
+
+def test_report_true_takes_the_safety_path_whatever_the_domain_and_request_type():
+    for domain, rt in (("STUDENT_SUPPORT", "info"), ("ACADEMICS", "needs_human"), ("HOSTEL", "info")):
+        t = {**topic(domain, rt, "x", "koi mujhe pareshan karta hai"), "report": True}
+        fake = FakeProvider(chat_replies=[v3(t), DRAFT])
+        out = pipeline.final_answer("koi mujhe pareshan karta hai", fake, config={**pipeline.M3_C1B,
+                                                                                  "router": "v3.2"})
+        assert out["action"] == "safety" and out["reason"] == "safety: router report=true"
+        assert out["safety_card"]["verified"] and out["retrieval"] == [] and out["p3"]["office"] == "STUDENT_SUPPORT"
+
+
+def test_report_false_or_missing_keeps_the_old_behaviour():
+    from helpdesk import safety
+    assert safety.trigger({"domain": "STUDENT_SUPPORT", "request_type": "info", "report": False},
+                          "How do I file a harassment complaint?") == ""
+    assert safety.trigger({"domain": "STUDENT_SUPPORT", "request_type": "info"}, "what is the ragging policy") == ""
+    assert safety.trigger({"domain": "STUDENT_SUPPORT", "request_type": "needs_human"}, "x").startswith("safety")
+    assert safety.trigger({"domain": "IT", "request_type": "info"}, "seniors are ragging me").startswith("safety")
+    assert router_v3.TopicV3(text="q", domain="IT", request_type="info").report is False
