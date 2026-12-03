@@ -100,7 +100,8 @@ P2_FOUND = {"found": True, "answer": "Rs. 1,000.", "quote": "made-up quote that 
 
 
 def test_final_config_is_two_topics_with_programme_search_and_p2_v2():
-    assert pipeline.FINAL == {"router": "v2", "search": "routed5_all3_prog", "p2": "v2", "p3": "v2", "topics": 2}
+    assert pipeline.M2_FINAL == {"router": "v2", "search": "routed5_all3_prog", "p2": "v2", "p3": "v2", "topics": 2}
+    assert pipeline.FINAL == {"router": "v3", "search": "routed_fill8", "p2": "v2", "p3": "v2", "topics": 2}
 
 
 def test_two_info_topics_each_get_their_own_search_and_p2():
@@ -151,7 +152,7 @@ def test_three_topics_note_for_the_rest():
 
 def test_one_topic_message_unchanged_in_two_topic_pipeline():
     fake = FakeProvider(chat_replies=[p1(topic(text="part")), P2_NOT_FOUND, DRAFT])
-    out = pipeline.final_answer("Is there a fee for the gym?", fake)
+    out = pipeline.final_answer("Is there a fee for the gym?", fake, config=pipeline.M2_FINAL)
     assert len(out["topic_results"]) == 1 and out["topic_results"][0]["action"] == out["action"] == "not_found"
     assert "p2_question" not in out and fake.chat_requests[1][0]["content"].rstrip().endswith("for the gym?")
 

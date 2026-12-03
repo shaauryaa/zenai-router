@@ -1,8 +1,9 @@
 """ZEN AI: Campus Helpdesk (Streamlit chat UI). Run from the repo root:  streamlit run code/app.py
 
-The final pipeline (helpdesk.pipeline.final_answer, pipeline.FINAL): P1 v2 router -> BM25 search (5 routed, or 5 from
-the named programme's rules for an academic question, + 3 all) -> P2 grounded answer -> code quote check -> P3 handoff
-draft (not_found, handoff) or fixed text (refuse, clarify). A message with two topics gets one section per topic.
+The final pipeline (helpdesk.pipeline.final_answer, pipeline.FINAL): P1 v3 router (reads the last 2 turns of the chat
+and rewrites a follow-up as a standalone question) -> BM25 search (5 routed, or 5 from the programme's rules for an
+academic question, + 3 all, always 8) -> P2 grounded answer -> code quote check -> P3 handoff draft (not_found,
+handoff) or fixed text (refuse, clarify, chitchat). A message with two topics gets one section per topic.
 API key: st.secrets["GEMINI_API_KEY"], else the environment (.env locally). Nothing is ever sent by email.
 Look and feel: light-only theme in .streamlit/config.toml plus the small scoped CSS in app_css(). The UI never
 changes what the pipeline does: StepProvider only watches the provider calls to show live progress.
@@ -19,7 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))  # code/ on the path, w
 
 import streamlit as st  # noqa: E402
 
-from helpdesk import followup, handoff, kb_search, pipeline, safety  # noqa: E402
+from helpdesk import conversation, followup, handoff, kb_search, pipeline, safety  # noqa: E402
 from zenai.config import load_config  # noqa: E402
 from zenai.providers import ProviderError, QuotaError  # noqa: E402
 
@@ -237,7 +238,8 @@ def get_provider():
     """The shared provider with the "app" retry profile: 2 tries on the main model, at most ~6 s of backoff and a
     request timeout, then the fallback model once (evaluation runs use the long "eval" profile, no fallback)."""
     provider = pipeline.default_provider()
-    provider.use_profile("app")
+    if hasattr(provider, "use_profile"):  # test fakes have no retry profiles
+        provider.use_profile("app")
     return provider
 
 
@@ -280,15 +282,18 @@ class StepProvider:
         return getattr(self._inner, name)
 
 
-def run_question(question: str, on_step) -> dict:
+def run_question(question: str, on_step, history: list[dict] | None = None) -> dict:
+    """history: the chat's last turns (helpdesk/conversation.py), read by router P1 v3; part of the memo key, so a
+    follow-up is never answered from another chat's result."""
     memo = answer_memo()
-    if question in memo:
+    key = (question, tuple(tuple(sorted(t.items())) for t in history or []))
+    if key in memo:
         for s in STEPS:
             on_step(s)
-        return memo[question]
+        return memo[key]
     get_index()
-    result = pipeline.final_answer(question, StepProvider(get_provider(), on_step))
-    memo[question] = result
+    result = pipeline.final_answer(question, StepProvider(get_provider(), on_step), history=history or [])
+    memo[key] = result
     return result
 
 
@@ -328,7 +333,7 @@ def new_chat() -> None:
         return  # the current chat is still empty: reuse it
     cid = st.session_state["next_id"]
     st.session_state["next_id"] = cid + 1
-    chats.insert(0, {"id": cid, "title": "New chat", "messages": [], "last_turn": None})
+    chats.insert(0, {"id": cid, "title": "New chat", "messages": [], "last_turn": None, "history": []})
     st.session_state["current"] = cid
 
 
@@ -363,7 +368,7 @@ def how_it_works() -> None:
     st.caption(f"Model {cfg['provider']['chat_model']} (temperature {cfg['provider']['temperature']}) · prompts "
                f"P1 router {pipeline.FINAL['router']}, P2 answer {pipeline.FINAL['p2']}, P3 draft "
                f"{pipeline.FINAL['p3']} · search BM25, top 5 from the routed folder (or the named programme's rules) "
-               "+ top 3 from all folders · quote check in code, no LLM.")
+               "+ top 3 from all folders (8 sections in all) · quote check in code, no LLM.")
 
 
 def sidebar() -> None:
@@ -607,14 +612,19 @@ def show_safety(r: dict, n: int, card: dict | None) -> None:
     show_handoff(r, n)
 
 
-def show_details(r: dict, topic: dict | None, all_topics: list[dict], calls_label: str) -> None:
-    """The debug expander for one topic's result. all_topics: every P1 topic, shown as a table (first part only)."""
+def show_details(r: dict, topic: dict | None, all_topics: list[dict], calls_label: str,
+                 standalone: str | None = None) -> None:
+    """The debug expander for one topic's result. all_topics: every P1 topic, shown as a table (first part only).
+    standalone: router P1 v3's standalone question for the whole message (None for the M2 router)."""
     with st.expander("How ZEN AI decided", icon=":material/account_tree:"):
         st.markdown(f"**Final action:** `{r['action']}` ({r['reason']}). {calls_label}: {r['llm_calls']}.")
         st.markdown(f"**Step 1. Router (P1 {pipeline.FINAL['router']})**")
         if topic:
             st.markdown(f"Office: `{r['office']}` (router domain `{topic.get('domain')}`) · request type "
                         f"`{topic.get('request_type')}` · search query: `{r.get('search_query') or '-'}`")
+            if standalone is not None:
+                st.markdown(f"Standalone question: `{standalone or '-'}` · programme: "
+                            f"`{topic.get('programme') or 'none named'}`")
             if len(all_topics) > 1:
                 st.dataframe([{k: t.get(k) for k in ("text", "domain", "request_type", "search_query")}
                               for t in all_topics], hide_index=True)
@@ -679,7 +689,7 @@ def show_result(r: dict, key: str) -> None:
             st.markdown(tr.get("reply_text") or "")
         label = ("LLM calls for this question" if not several
                  else "LLM calls (router + this part)" if n == 1 else "LLM calls for this part")
-        show_details(tr, tr.get("topic"), all_topics if n == 1 else [], label)
+        show_details(tr, tr.get("topic"), all_topics if n == 1 else [], label, r.get("standalone"))
     if r.get("multi_topic_note"):
         st.html(f'<div class="zen-note">{esc(r["multi_topic_note"])} Not answered here: '
                 + "; ".join(f"“{esc(t)}”" for t in r.get("other_topics") or []) + "</div>")
@@ -693,6 +703,9 @@ def show_user(text: str, key: str) -> None:
 def show_bot(msg: dict, key: str) -> None:
     with st.container(key=f"bot_{key}"):
         st.html('<div class="zen-who"><span class="dot" aria-hidden="true"></span>ZEN AI</div>')
+        if msg.get("understood_as"):
+            st.caption(md_escape(msg["understood_as"]),
+                       help="ZEN AI read your message together with the previous turns of this chat.")
         if msg.get("followup_of"):
             st.caption(":material/subdirectory_arrow_right: "
                        + md_escape(followup.FOLLOWUP_NOTE.format(previous=msg["followup_of"])),
@@ -737,7 +750,9 @@ def ask(question: str) -> None:
         return reply(error=f"You've reached the limit of {MAX_QUESTIONS} questions for this session. "
                            "Please come back later.")
     st.session_state["asked"] += 1
-    run_on, previous = followup.resolve(chat.get("last_turn"), question)
+    v3 = pipeline.FINAL["router"] == "v3"  # P1 v3 reads the history itself; the M2 pipeline joins after a clarify
+    history = list(chat.get("history") or [])
+    run_on, previous = (question, "") if v3 else followup.resolve(chat.get("last_turn"), question)
     extra: list[str] = []
     with st.container(key=f"bot_{key}_live"):
         with st.status("Working on it…", expanded=True) as status:
@@ -750,7 +765,7 @@ def ask(question: str) -> None:
 
             on_step("Routing")
             try:
-                result = run_question(run_on, on_step)
+                result = run_question(run_on, on_step, history if v3 else None)
             except QuotaError:
                 return reply(error="ZEN AI has used up its question quota for now. Please try again later "
                                    "(the quota resets daily).")
@@ -760,7 +775,8 @@ def ask(question: str) -> None:
                 return reply(error="Something went wrong while answering. Please try again.")
             status.update(label="Done", state="complete")
     chat["last_turn"] = followup.remember(result, run_on)
-    reply(result=result, followup_of=previous)
+    chat["history"] = conversation.add_turn(history, question, result)
+    reply(result=result, followup_of=previous, understood_as=conversation.understood_as(question, result))
 
 
 # ---------- page ----------

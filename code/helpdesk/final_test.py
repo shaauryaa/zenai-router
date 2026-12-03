@@ -45,7 +45,7 @@ import json
 import sys
 from datetime import datetime
 
-from helpdesk import followup, handoff, pipeline, router_v2, safety
+from helpdesk import conversation, followup, handoff, pipeline, router_v2, router_v3, safety
 from helpdesk.kb_search import read_document
 from helpdesk.score_p2 import QUESTIONS, QUOTE_CHECK_TEXT, RUNS, fact_norm, first, git_info, pct, read_rows, score
 from zenai.paths import KB, REPO_ROOT, TEST_DATA
@@ -205,7 +205,13 @@ def score_row(kind: str, row: dict, out: dict, turn1: dict | None = None,
 
 
 def run_followup(row: dict, provider) -> tuple[dict, dict, str]:
-    """(turn 1 result, turn 2 result, the previous question turn 2 was joined to or ""), as app.ask() runs them."""
+    """(turn 1 result, turn 2 result, the previous question turn 2 was joined to or ""), as app.ask() runs them.
+    Router P1 v3 (pipeline.FINAL["router"] == "v3"): turn 2 runs with turn 1 as history (helpdesk/conversation.py),
+    exactly as the app passes it; P1 v3 rewrites it as a standalone question, so nothing is joined ("")."""
+    if pipeline.FINAL["router"] == "v3":
+        out1 = pipeline.final_answer(row["question"], provider, history=[])
+        history = conversation.add_turn([], row["question"], out1)
+        return out1, pipeline.final_answer(row["turn2_question"], provider, history=history), ""
     run1, _ = followup.resolve(None, row["question"])
     out1 = pipeline.final_answer(run1, provider)
     run2, previous = followup.resolve(followup.remember(out1, run1), row["turn2_question"])
@@ -231,7 +237,9 @@ def kind_expected_text(kind: str, row: dict) -> str:
 
 def kind_actual_text(kind: str, out: dict, turn1: dict | None = None, previous: str = "") -> str:
     if kind == "followup":
-        joined = f'joined to "{short(previous, 30)}"' if previous else "not joined"
+        joined = (f'joined to "{short(previous, 30)}"' if previous
+                  else f'understood as "{short(out.get("standalone"), 45)}"' if out.get("standalone")
+                  else "not joined")
         return f"turn 1 {topic_text(turn1)}; turn 2 ({joined}): " + actual_text(out)
     text = actual_text(out)
     if kind == "safety" and out.get("action") == "safety":
@@ -290,10 +298,14 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--no-fallback", action="store_true",
                     help="kept for old command lines: runs always use the eval retry profile (no fallback model)")
     ap.add_argument("--name", help="run folder name prefix (default: fresh with --questions, else final)")
+    ap.add_argument("--config", choices=sorted(pipeline.CONFIGS), default="m3",
+                    help="pipeline: m3 (pipeline.FINAL, default) or m2 (the frozen Milestone 2 pipeline)")
     ap.add_argument("--quiet", action="store_true",
                     help="print only the run folder, API calls and cache hits (no per-row results, no pass count)")
     args = ap.parse_args(argv)
     say = (lambda *a, **k: None) if args.quiet else print
+    pipeline.FINAL = pipeline.CONFIGS[args.config]  # read by final_answer() and run_followup() at call time
+    router_mod = router_v3 if pipeline.FINAL["router"] == "v3" else router_v2
     right_doc = ({x.strip() for x in args.right_doc.split(",") if x.strip()}
                  if args.right_doc is not None else None)
     fresh = args.questions is not None
@@ -362,8 +374,9 @@ def main(argv: list[str] | None = None) -> None:
             "runner": "code/helpdesk/final_test.py", "questions": questions.relative_to(REPO_ROOT).as_posix(),
             "question_status": args.label or ("" if fresh else "seen"), "n_questions": len(records),
             "settings": provider.metadata(), "final": pipeline.FINAL,
-            "router_prompt_file": router_v2.PROMPT_FILE.relative_to(REPO_ROOT).as_posix(),
-            "router_prompt_sha256": router_v2.file_sha256(),
+            "config": args.config,
+            "router_prompt_file": router_mod.PROMPT_FILE.relative_to(REPO_ROOT).as_posix(),
+            "router_prompt_sha256": router_mod.file_sha256(),
             "p2_prompt_file": pipeline.prompt_path(fin["p2"]).relative_to(REPO_ROOT).as_posix(),
             "p2_prompt_sha256": pipeline.file_sha256(fin["p2"]), "quote_check": QUOTE_CHECK_TEXT,
             "p3_prompt_file": handoff.PROMPT_FILE.relative_to(REPO_ROOT).as_posix(),

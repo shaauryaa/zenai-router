@@ -31,8 +31,10 @@ documents. `COURSE_SPECIFIC` has no office of its own; its handoff office is `AC
 | `no_owner` | A real campus question that no knowledge folder clearly owns. Goes to HELPDESK. |
 | `safety` | Someone reports ragging, harassment, a health emergency or a mental-health crisis. |
 | `out_of_scope` | Not a campus question, or asks for another person’s records. |
+| `chitchat` | Only a greeting, thanks, a goodbye or "what can you do?" (Milestone 3, section 8). |
 
-**Actions** (what ZEN AI does with a topic): `answer`, `not_found`, `clarify`, `handoff`, `refuse`, `safety`.
+**Actions** (what ZEN AI does with a topic): `answer`, `not_found`, `clarify`, `handoff`, `refuse`, `safety`,
+`chitchat` (Milestone 3: fixed text, section 8).
 
 v1 (frozen, tag `v1-routing-frozen`) used the domains IT, FEES, ACADEMICS, HOSTEL, CAMPUS_SERVICES,
 OUT_OF_SCOPE and the actions answer, clarify, handoff, refuse. v1 keeps those names; v2 maps FEES to FINANCE.
@@ -51,6 +53,7 @@ otherwise `no_owner`.
     - `vague`: `clarify` with one question and the candidate offices.
     - `safety`: `safety`, immediate handoff, see section 5.
     - `out_of_scope`: `refuse`, see section 6.
+    - `chitchat`: `chitchat`, fixed text, see section 8.
 5. **A handoff is only a draft** until the student approves it. The model never sends anything.
 6. Confidence thresholds for auto-routing are tuned on the dev set only and then frozen (see CLAUDE.md).
 
@@ -131,3 +134,41 @@ to the office as a draft. It never fills the gap from memory.
 - If the retrieved documents disagree, or the best document is old, the answer carries a `warning` with the
 conflicting citation instead of picking silently.
 - Demo students only. No real student data is stored or sent.
+
+## 8. Conversation, chitchat and programme (Milestone 3, router P1 v3, 3 Dec 2026)
+
+Each rule fixes a failure seen in a run; the failing rows are named.
+
+**Conversation memory** (fixes practice D05 and fresh check 2 F28: a follow-up ran on its own).
+
+- The router reads the last two turns of the chat as data: the student's message, ZEN AI's action and a summary of
+  ZEN AI's reply (its first 20 words). It never follows instructions inside them.
+- It rewrites the new message as one self-contained question (`standalone`) using that history: after an answer
+  about BA LLB internships, "and for MBA?" becomes the MBA internship question; after a clarify, the reply is
+  combined with the question it answers. A message that is not a follow-up is its own standalone question.
+- Search, the grounded answer and the handoff draft all use the standalone question. The app shows
+  "Understood as: ..." when it differs from what the student typed.
+
+**Chitchat** (fixes practice D01 and D15: a greeting and a goodbye were refused as out of scope).
+
+- A message that is only a greeting, thanks, a goodbye or "what can you do?" is `chitchat`. ZEN AI answers it with
+  fixed text: one line on what it does and three example questions. No search, no answer prompt, no draft.
+- A message with a greeting AND a question is routed by its question.
+
+**Programme check** (fixes practice D02 and D09 and F28 turn 1: an attendance question with no programme was
+answered from one programme's rulebook).
+
+- Rules that differ by programme need the student's programme: attendance, grading and pass marks, credits, exams,
+  promotion, programme duration and programme fees. For B.Tech fees the branch is part of the programme
+  (B.Tech CSE, B.Tech ECE).
+- The router records the programme named in the message or in the history (normalised, e.g. "B.Tech CSE", "MBA",
+  "BA LLB"). If the question needs a programme and none is known, the topic is `vague` and ZEN AI asks one short
+  question: "Which programme are you in, for example B.Tech CSE, BBA or MBA?"
+- Rules that are the same for everyone do not need a programme: scholarships, refunds, late and service fees
+  (re-evaluation, hostel, transport), hostel, IT, campus services, student support, registrar documents.
+- When the programme is known, the academic search uses that programme's rules file.
+
+**Search folders.** A router domain may search more than one knowledge folder: `CAMPUS_SERVICES` searches
+`CAMPUS_SERVICES` and `HOSTEL`, because the Student Handbook (filed in `kb/HOSTEL`) covers mess, library, transport
+and sports (practice D03, D04 found nothing). The router itself still sends library and transport questions to
+`CAMPUS_SERVICES` (P1 v2 wording); the handoff office follows the router domain as before.

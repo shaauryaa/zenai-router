@@ -47,6 +47,12 @@ kya hai hain kaise kab kahan mujhe mera meri ka ki ke ko se me mein aur nahi kar
 DOMAIN_OFFICES = {"FEES": ("FINANCE",), "ACADEMICS": ("COURSE_SPECIFIC",), "IT": ("IT",), "HOSTEL": ("HOSTEL",),
                   "CAMPUS_SERVICES": ("CAMPUS_SERVICES",), "STUDENT_SUPPORT": ("STUDENT_SUPPORT",)}
 
+# Milestone 3 (search "routed_fill8"): a domain may search more than one folder. The Student Handbook, filed under
+# kb/HOSTEL, covers mess, library, transport and sports, which the router sends to CAMPUS_SERVICES, whose own folder
+# holds one circular (practice rows D03, D04 found nothing). No kb file is moved. DOMAIN_OFFICES stays as it was, so
+# every Milestone 2 search (and run) is unchanged.
+DOMAIN_FOLDERS_M3 = {**DOMAIN_OFFICES, "CAMPUS_SERVICES": ("CAMPUS_SERVICES", "HOSTEL")}
+
 
 # Programme mentions -> COURSE_SPECIFIC files (Milestone 2 sprint S1), from the titles in test-data/kb_manifest.csv.
 # Plain regex on the lowercased question + search_query. A text can name several programmes: their files are joined.
@@ -264,6 +270,30 @@ class KBIndex:
             return self.search_routed_plus_all(query, domain, routed_k=routed_k, all_k=all_k)
         return self._routed_plus_all(query, lambda c: c.file in files, routed_k, all_k)
 
+    def search_routed_fill(self, query: str, domain: str | None, question: str = "", programme: str = "",
+                           routed_k: int = 5, all_k: int = 3) -> list[Hit]:
+        """Milestone 3 search "routed_fill8": like search_routed_plus_all_prog, with two changes.
+        1. Routed folders come from DOMAIN_FOLDERS_M3 (CAMPUS_SERVICES also searches HOSTEL).
+        2. Always routed_k + all_k sections (when that many score > 0): if the routed folders give fewer than routed_k,
+           the gap is filled from all folders.
+        Programme filter (ACADEMICS only): when `programme` is set (router P1 v3's "programme" field), the routed part
+        searches that programme's files (programme_files(programme)); else programme_files on the question and the
+        query as before. OUT_OF_SCOPE or None takes the top routed_k + all_k from all folders."""
+        k = routed_k + all_k
+        if domain is None or domain == "OUT_OF_SCOPE":
+            return self.search(query, k=k)
+        if domain not in DOMAIN_FOLDERS_M3:
+            raise ValueError(f"unknown router domain {domain!r}")
+        files: list[str] = []
+        if domain == "ACADEMICS":
+            files = (programme_files(programme) if programme else []) or programme_files(question, query)
+        folders = DOMAIN_FOLDERS_M3[domain]
+        in_routed = (lambda c: c.file in files) if files else (lambda c: c.office in folders)
+        ranked = self._ranked(query)
+        routed = [x for x in ranked if in_routed(self.chunks[x[1]])][:routed_k]
+        others = [x for x in ranked if x not in routed][:k - len(routed)]
+        return [Hit(self.chunks[i], round(s, 4)) for s, i in sorted(routed + others, reverse=True)]
+
     def _fused(self, queries: list[str]) -> list[tuple[float, int]]:
         """Reciprocal rank fusion of the BM25 rankings of several queries: each chunk scores the sum over queries of
         1 / (RRF_K + rank), rank 1 = best, counting only chunks with BM25 score > 0. Queries with the same tokens
@@ -324,6 +354,11 @@ def search_routed_plus_all(query: str, domain: str | None, routed_k: int = 5, al
 def search_routed_plus_all_prog(query: str, domain: str | None, question: str = "", routed_k: int = 5,
                                 all_k: int = 3) -> list[Hit]:
     return default_index().search_routed_plus_all_prog(query, domain, question, routed_k=routed_k, all_k=all_k)
+
+
+def search_routed_fill(query: str, domain: str | None, question: str = "", programme: str = "", routed_k: int = 5,
+                       all_k: int = 3) -> list[Hit]:
+    return default_index().search_routed_fill(query, domain, question, programme, routed_k=routed_k, all_k=all_k)
 
 
 def search_dual_prog(query: str, topic_text: str, domain: str | None, question: str = "", routed_k: int = 5,

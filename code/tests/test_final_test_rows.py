@@ -1,5 +1,5 @@
 """Fresh check 2 row types in helpdesk/final_test.py (rules in test-data/README.md). No API call."""
-from helpdesk import final_test, safety
+from helpdesk import final_test, pipeline, safety
 
 BASE = {"type": "Edge", "language": "en", "notes": "", "router_scorable": "no", "v1_domain": "",
         "expected_page": "", "turn2_question": "", "turn1_expected_action": ""}
@@ -88,6 +88,7 @@ def test_followup_row():
 
 
 def test_run_followup_joins_after_clarify(monkeypatch):
+    monkeypatch.setattr(pipeline, "FINAL", pipeline.M2_FINAL)  # the Milestone 2 follow-up path (P1 v2)
     seen = []
 
     def fake(question, provider):

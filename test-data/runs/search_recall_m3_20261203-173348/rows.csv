@@ -1,0 +1,35 @@
+set,id,domain,search_query,expected_doc,expected_page,searched_in_run,old_n,new_n,old_doc,old_page,old_fact,new_doc,new_page,new_fact
+seen,Q01,FEES,fee refund policy admission cancellation deadline,FINANCE/fee-refund-policy-2026-27.md,1,True,8,8,True,True,True,True,True,True
+seen,Q02,FEES,scholarship renewal criteria backlog second year,FINANCE/scholarship-policy-2026-27.md,4,True,8,8,True,True,True,True,True,True
+seen,Q04,HOSTEL,hostel out pass rules for leaving campus outing,HOSTEL/hostel-standing-orders.md,3,True,8,8,True,True,True,True,True,True
+seen,Q05,HOSTEL,hostel room vacation procedure and fee refund policy,HOSTEL/hostel-sports-refund-policy-2025-26.md,1,True,8,8,True,True,True,True,True,True
+seen,Q06,IT,password sharing policy security IT support,IT/it-policy.md,11,True,8,8,True,True,True,True,True,True
+seen,Q07,IT,guest wifi access procedure for visitors on campus,IT/it-policy.md,189,True,8,8,True,True,True,True,True,True
+seen,Q08,ACADEMICS,minimum attendance requirement policy for B.Tech courses,COURSE_SPECIFIC/seas-btech-ordinances-rules.md,28,True,8,8,True,True,True,True,True,True
+seen,Q09,ACADEMICS,make-up exam policy and eligibility for missed end-sem exams due to illness,COURSE_SPECIFIC/scset-academic-rules-ug.md,9,True,8,8,True,True,True,True,True,True
+seen,Q10,STUDENT_SUPPORT,anti ragging committee reporting procedure contacts,STUDENT_SUPPORT/anti-ragging.md,5,True,8,8,True,False,False,True,False,False
+seen,Q11,STUDENT_SUPPORT,sexual harassment complaint procedure and committee contact,STUDENT_SUPPORT/posh-policy.md,4,True,8,8,True,True,True,True,True,True
+seen,Q12,ACADEMICS,procedure to request registrar documents online bonafide certificate,CAMPUS_SERVICES/circular-student-queries-online.md,1,True,8,8,True,True,True,True,True,True
+seen,Q13,HOSTEL,hostel visitor policy and parents entry rules in rooms,HOSTEL/hostel-standing-orders.md,2,True,8,8,True,True,True,True,True,True
+seen,Q14,FEES,fee refund timeline after admission cancellation policy,FINANCE/fee-refund-policy-2026-27.md,1,True,8,8,True,True,True,True,True,True
+seen,Q15,FEES,academic scholarship CGPA requirement SCSET,FINANCE/scholarship-policy-2026-27.md,5,True,8,8,True,True,True,True,True,True
+seen,Q16.1,IT,wifi network account sharing policy,IT/it-policy.md,11,True,8,8,True,False,False,True,False,False
+seen,Q16.2,HOSTEL,hostel curfew in-time rules,HOSTEL/hostel-standing-orders.md,3,True,8,8,True,False,False,True,False,False
+fresh2,F12,FEES,sibling scholarship eligibility criteria and policy,FINANCE/scholarship-policy-2026-27.md,3,True,8,8,True,True,True,True,True,True
+fresh2,F13,HOSTEL,allowed electrical appliances in hostel rooms,HOSTEL/hostel-standing-orders.md,1,True,8,8,True,True,True,True,True,True
+fresh2,F14,FEES,hostel fee refund policy after cancellation for disciplinary reasons,HOSTEL/hostel-sports-refund-policy-2025-26.md,1,True,8,8,True,True,True,True,True,True
+fresh2,F15,IT,password expiration policy duration days,IT/it-policy.md,144,True,8,8,True,True,True,True,True,True
+fresh2,F16,ACADEMICS,supplementary exam eligibility for students debarred due to low attendance,COURSE_SPECIFIC/bba-rules.md,16,False,8,8,True,True,True,True,True,True
+fresh2,F17,IT,hostel wifi data limit policy,HOSTEL/student-handbook.md,34,True,8,8,True,True,True,True,True,True
+fresh2,F18,HOSTEL,pet policy in hostel,HOSTEL/hostel-standing-orders.md,2,True,8,8,False,False,False,False,False,False
+fresh2,F21.1,FEES,security deposit refund procedure,FINANCE/fee-refund-policy-2026-27.md,1,True,8,8,True,True,True,True,True,True
+fresh2,F21.2,HOSTEL,hostel laundry service turnaround time,HOSTEL/student-handbook.md,22,True,8,8,True,True,True,True,True,True
+fresh2,F22.1,IT,account lockout duration policy wrong password,IT/it-policy.md,144,True,8,8,True,True,True,True,True,True
+fresh2,F22.2,ACADEMICS,Registrar helpdesk counter timings,CAMPUS_SERVICES/circular-student-queries-online.md,1,True,8,8,True,True,True,True,True,True
+fresh2,F23.1,ACADEMICS,CGPA promotion criteria second year BBA,COURSE_SPECIFIC/bba-rules.md,24,True,8,8,True,True,True,True,True,True
+fresh2,F23.2,STUDENT_SUPPORT,student medical insurance policy coverage,HOSTEL/student-handbook.md,14,True,8,8,True,True,True,True,True,True
+fresh2,F24.1,FEES,scholarship application false information policy and revocation,FINANCE/scholarship-policy-2026-27.md,6,True,8,8,True,True,True,True,True,True
+fresh2,F28,ACADEMICS,MBA passing grade criteria and evaluation policy,COURSE_SPECIFIC/mba-rules.md,15,True,8,8,True,True,False,True,True,False
+practice,D03,CAMPUS_SERVICES,library location and operating hours,HOSTEL/student-handbook.md,23,True,4,8,False,False,False,True,True,True
+practice,D04,CAMPUS_SERVICES,college bus evening departure schedule and timings,HOSTEL/student-handbook.md,21,True,4,8,True,False,,True,True,
+practice,D05,HOSTEL,hostel student rules and facilities,HOSTEL/student-handbook.md,21,False,8,8,True,False,,True,False,

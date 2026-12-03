@@ -7,6 +7,22 @@ definitions are in `code/helpdesk/score_p2.py`. Commands: `python -m helpdesk.sc
 
 Prompt versions saved and logged: 9 (P1 v1, v2; P2 v1, v2, v3, v4, v5; P3 v1, v2). P2 v5 was rejected (Table 3). Full text of each is at the end of this file.
 
+## Milestone 3, C1: router P1 v3 and search routed_fill8
+
+Baseline C0 (M2 final pipeline): practice set 6/15 (`m3_before_practice_20261203-171233`; practice = tuning set,
+never in the report). The changes below were chosen from that run's failures and two fresh check 2 rows; the rule is
+written in `docs/POLICY.md` section 8 first, then in the prompt (`prompts/v3/P1_router.md`, template 578 words, P1 v2
+449; v2 stays in `prompts/v2/` and `code/helpdesk/router_v2.py`, reproducible with `final_test --config m2`).
+
+| Change | Failure it fixes | Where |
+|---|---|---|
+| Search: CAMPUS_SERVICES also searches the HOSTEL folder (Student Handbook: mess, library, transport, sports); always 8 sections, the gap filled from all folders | D03 (library), D04 (college bus): routed folder held one circular, 4 sections came back | `kb_search.search_routed_fill` (search `routed_fill8`); page hit@8 measured before/after in `search_recall_m3_20261203-173348` (D03, D04 miss -> hit; no row loses a hit) |
+| Conversation memory: last 2 turns as data; new field `standalone` used by search, P2 and P3 | D05 ("and for hostel students?" after a bus answer) and F28 (turn 2 ran on its own) | P1 v3; `helpdesk/conversation.py`; the app and `final_test` follow-up rows use the same history path; `followup.py` kept for M2 |
+| Request type `chitchat` -> fixed text, no search, no P2 | D01 ("hi, what can you do?") and D15 ("ok thanks, bye") refused as not_campus | P1 v3; `handoff.CHITCHAT_TEXT` |
+| Programme check: field `programme`; a programme-dependent topic with no known programme is vague with an `ask` question; `programme` drives the programme-aware search | D02 (minimum attendance answered from one programme's rulebook), D09 ("btech fee", tables differ by branch), F28 turn 1 | P1 v3; `handoff.clarify_text`; `kb_search.search_routed_fill` |
+| Four worked examples (greeting, follow-up rewrite, missing programme, two topics), new text | Shows the new fields; no text from any question set (checked by `tests/test_router_v3.py`) | P1 v3 |
+| v2 wording tightened (request-type guidance merged into the list) to stay under 580 words | Length budget | P1 v3 |
+
 ## Limitations
 
 The same 24 questions were used to pick each change (by reading the errors of the previous run) and to measure its

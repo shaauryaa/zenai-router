@@ -33,6 +33,14 @@ Options (Milestone 2 steps; the defaults are the original pipeline):
   own text instead of the whole message. Steps c-f for one topic are answer_topic(); final_answer() runs it for
   topic 2 too (config FINAL["topics"] == 2) and returns both in out["topic_results"].
 
+Milestone 3 (C1): router="v3" (helpdesk/router_v3.py, P1 v3) takes the last 2 chat turns (`history`) and returns
+"standalone" (the message as one self-contained question) and "programme"; P2, P3 and the search use the standalone
+question (or a topic's own text when there are two topics), and every topic dict carries "programme". Request type
+chitchat -> action "chitchat" (fixed text in helpdesk/handoff.py, no search). search="routed_fill8"
+(kb_search.search_routed_fill): CAMPUS_SERVICES also searches the HOSTEL folder, always 8 sections, and P1 v3's
+programme (when set) picks the programme rules file. FINAL is the Milestone 3 pipeline; M2_FINAL the frozen
+Milestone 2 one.
+
 Safety (sprint S4, helpdesk/safety.py): before anything else, a topic with domain STUDENT_SUPPORT and request_type
 needs_human, or whose text reports an incident (ragging, harassment, threat, assault, self-harm), gets action
 "safety": no search and no P2; handoff.py shows the fixed contacts card first, then a P3 draft to Student Support.
@@ -45,7 +53,7 @@ import hashlib
 import re
 from collections import Counter
 
-from helpdesk import kb_search, router_v2, safety
+from helpdesk import kb_search, router_v2, router_v3, safety
 from zenai.config import load_config
 from zenai.llm_router import classify
 from zenai.paths import PROMPTS
@@ -56,9 +64,9 @@ PLAIN_TEXT_VERSIONS = {"v1"}  # every other version replies in JSON mode
 NOT_FOUND_TEXT = re.compile(r"couldn['’]?t find this in the official documents", re.I)
 FIRST_QUOTE = re.compile(r"[\"“](.+?)[\"”]", re.S)
 JSON_KEYS = ("found", "answer", "quote", "doc_title", "page", "language")
-ROUTER_ACTIONS = {"not_campus": "refuse", "vague": "clarify", "needs_human": "handoff"}
-ROUTERS = ("v1", "v2")
-SEARCHES = ("route5", "routed5_all3", "routed5_all3_prog", "dual_prog")
+ROUTER_ACTIONS = {"not_campus": "refuse", "vague": "clarify", "needs_human": "handoff", "chitchat": "chitchat"}
+ROUTERS = ("v1", "v2", "v3")
+SEARCHES = ("route5", "routed5_all3", "routed5_all3_prog", "dual_prog", "routed_fill8")
 
 _PROVIDER: Provider | None = None
 
@@ -299,7 +307,7 @@ def parse_json(reply: dict) -> dict:
 
 
 def answer(question: str, p2_version: str, provider=None, router: str = "v1", search: str = "route5",
-           own_topic_text: bool = False) -> dict:
+           own_topic_text: bool = False, history: list[dict] | None = None) -> dict:
     if router not in ROUTERS or search not in SEARCHES:
         raise ValueError(f"router must be one of {ROUTERS}, search one of {SEARCHES}")
     out: dict = {"question": question, "p2_version": p2_version, "router_version": router, "search": search,
@@ -311,13 +319,23 @@ def answer(question: str, p2_version: str, provider=None, router: str = "v1", se
         return out
     provider = provider or default_provider()
 
-    # b. P1 router (frozen v1, or P1 v2)
-    topics, router_meta = (classify if router == "v1" else router_v2.classify)(question, provider)
+    # b. P1 router (frozen v1, P1 v2, or P1 v3 with the chat history)
+    if router == "v3":
+        topics, router_meta = router_v3.classify(question, provider, history)
+        out["history"] = list(history or [])
+    else:
+        topics, router_meta = (classify if router == "v1" else router_v2.classify)(question, provider)
     out["router"] = {"topics": [t.model_dump() for t in topics], "meta": router_meta}
     first = topics[0]
     out["first_topic"] = {"domain": first.domain, "request_type": first.request_type}
     out["llm_calls"] += router_meta["attempts"]
     p2_question = question
+    if router == "v3":
+        out["standalone"] = p2_question = router_meta.get("standalone") or question
+        out["programme"] = router_meta.get("programme", "")
+        out["p2_question"] = p2_question
+        for t in out["router"]["topics"]:
+            t["programme"] = out["programme"]
     if own_topic_text and len(topics) > 1:
         p2_question = (getattr(first, "text", "") or "").strip() or question
         out["p2_question"] = p2_question
@@ -363,6 +381,11 @@ def answer_topic(topic: dict, question: str, p2_version: str, provider, search: 
             r["programme_files"] = kb_search.programme_files(question, query) if domain == "ACADEMICS" else []
             r["topic_text_query"] = (topic.get("text") or "").strip() or question
             hits = kb_search.search_dual_prog(query, r["topic_text_query"], domain, question, routed_k=5, all_k=3)
+        elif search == "routed_fill8":
+            programme = (topic.get("programme") or "").strip()
+            r["programme_files"] = ((kb_search.programme_files(programme) if programme else [])
+                                    or kb_search.programme_files(question, query)) if domain == "ACADEMICS" else []
+            hits = kb_search.search_routed_fill(query, domain, question, programme, routed_k=5, all_k=3)
         else:
             r["programme_files"] = kb_search.programme_files(question, query) if domain == "ACADEMICS" else []
             hits = kb_search.search_routed_plus_all_prog(query, domain, question, routed_k=5, all_k=3)
@@ -404,32 +427,38 @@ def answer_topic(topic: dict, question: str, p2_version: str, provider, search: 
 # Sprint S4: search dual_prog (search_query + topic text, reciprocal rank fusion) was tried and rejected: page hit@8
 # rose (search_recall_dual_20261124-180009) but the seen pass rate fell 22/24 -> 19/24 (run final_20261124-181011,
 # Q09 a wrong "yes"). It stays an option (search="dual_prog"), not used by FINAL.
-FINAL = {"router": "v2", "search": "routed5_all3_prog", "p2": "v2", "p3": "v2", "topics": 2}
+M2_FINAL = {"router": "v2", "search": "routed5_all3_prog", "p2": "v2", "p3": "v2", "topics": 2}
+# Milestone 3 (C1): router P1 v3 (memory, programme check, chitchat) + search routed_fill8; P2 v2 and P3 v2 unchanged.
+FINAL = {"router": "v3", "search": "routed_fill8", "p2": "v2", "p3": "v2", "topics": 2}
+CONFIGS = {"m2": M2_FINAL, "m3": FINAL}
 # The 22 Nov final pipeline as re-scored from the cache in sprint S1 (one topic, old search, P2 v2).
 S1_FINAL = {"router": "v2", "search": "routed5_all3", "p2": "v2", "p3": "v2", "topics": 1}
 
 
-def final_answer(question: str, provider=None, config: dict | None = None) -> dict:
+def final_answer(question: str, provider=None, config: dict | None = None,
+                 history: list[dict] | None = None) -> dict:
     """The final pipeline (config, default FINAL): P1 -> search -> P2 -> quote check, then helpdesk/handoff.py: a P3
     handoff draft for not_found and handoff, fixed template text for refuse and clarify.
     config["topics"] == 1: only the first topic is handled; the multi-topic note lists the others.
     config["topics"] == 2: with two or more topics, topics 1 and 2 are each handled on their own (P2 and P3 get the
     topic's own text) and out["topic_results"] lists both; the top-level fields stay topic 1's; a note lists any
-    topic after the second. A one-topic message is handled exactly as with topics == 1, plus topic_results."""
+    topic after the second. A one-topic message is handled exactly as with topics == 1, plus topic_results.
+    history: the last chat turns (helpdesk/conversation.py), read only by router v3."""
     provider = provider or default_provider()
     used = getattr(provider, "models_used", None)
     start = len(used) if used is not None else 0
-    out = _final_answer(question, provider, config or FINAL)
+    out = _final_answer(question, provider, config or FINAL, history)
     # which chat model answered this row's calls ("a+b" if the fallback answered some of them; None: no LLM call)
     models = list(dict.fromkeys(used[start:])) if used is not None else []
     out["model_used"] = "+".join(models) or None
     return out
 
 
-def _final_answer(question: str, provider, cfg: dict) -> dict:
+def _final_answer(question: str, provider, cfg: dict, history: list[dict] | None = None) -> dict:
     from helpdesk import handoff  # local import: handoff.py does not import this module
     n = cfg.get("topics", 1)
-    out = answer(question, cfg["p2"], provider, router=cfg["router"], search=cfg["search"], own_topic_text=n >= 2)
+    out = answer(question, cfg["p2"], provider, router=cfg["router"], search=cfg["search"], own_topic_text=n >= 2,
+                 history=history)
     out = handoff.finish(out, provider, answered=n)
     if n < 2:
         return out
@@ -439,7 +468,7 @@ def _final_answer(question: str, provider, cfg: dict) -> dict:
                 **{k: out.get(k) for k in (*TOPIC_FIELDS, "programme_files", "topic_text_query", "office", "office_name", "reply_text",
                                            "p3")}}]
     for t in topics[1:n]:
-        q = (t.get("text") or "").strip() or question
+        q = (t.get("text") or "").strip() or out.get("standalone") or question
         r = handoff.finish_topic(answer_topic(t, q, cfg["p2"], provider, cfg["search"]), provider)
         out["llm_calls"] += r["llm_calls"]
         results.append(r)
