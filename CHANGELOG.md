@@ -15,6 +15,17 @@
   network errors are now retried like HTTP 5xx. Fallback candidates tested once each on 03/12/2026: gemini-3.6-flash no
   reply in 20+ minutes, gemini-3.7-flash HTTP 503, gemini-2.5-flash HTTP 404; `fallback_chat_model` stays
   gemini-3.5-flash.
+- Router P1 v3 (`prompts/v3/P1_router.md`, `code/helpdesk/router_v3.py`; template 578 words) and search
+  `routed_fill8` (`kb_search.search_routed_fill`): conversation memory (`helpdesk/conversation.py`, last 2 turns,
+  `standalone` question), request type `chitchat` (fixed text), programme check (`programme` field, clarify with
+  `ask`), CAMPUS_SERVICES also searches the HOSTEL folder and every search returns 8 sections. `docs/POLICY.md`
+  section 8 first. `pipeline.FINAL` is the M3 pipeline; `pipeline.M2_FINAL` and `final_test --config m2` keep the
+  frozen one. App: passes the last 2 turns, "Understood as" line, programme and standalone in "How ZEN AI decided".
+  Search recall `search_recall_m3_20261203-173348` (0 calls): page hit@8 D03, D04 miss -> hit, no row loses a hit.
+- C1 runs: questions.csv 18/24 (M2 22/24, `m3_c1_seen_20261203-174301`), fresh2 14/18 (M2 11/18,
+  `m3_c1_fresh2_20261203-174641`), practice 12/15 (C0 6/15; 8/15 re-scored with the relabels,
+  `m3_before_practice_relabelled_20261203-175228`; `m3_c1_practice_20261203-174940`). 111 API calls. The keep rule is
+  not met on questions.csv (Q05, Q09, Q14, Q20 worse; causes in docs/iteration_log.md); no fix tried yet.
 
 ## 2026-11-22
 

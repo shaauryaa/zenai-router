@@ -23,6 +23,32 @@ written in `docs/POLICY.md` section 8 first, then in the prompt (`prompts/v3/P1_
 | Four worked examples (greeting, follow-up rewrite, missing programme, two topics), new text | Shows the new fields; no text from any question set (checked by `tests/test_router_v3.py`) | P1 v3 |
 | v2 wording tightened (request-type guidance merged into the list) to stay under 580 words | Length budget | P1 v3 |
 
+C1 runs (pipeline P1 v3 + routed_fill8 + P2 v2 + quote check v2 + P3 v2; 111 API calls in total):
+
+| Set | M2 / C0 | C1 | Run |
+|---|---|---|---|
+| questions.csv (seen) | 22/24 (`final_20261124-181511`) | 18/24 | `m3_c1_seen_20261203-174301` |
+| fresh2 (seen since M2) | 11/18 (`fresh_20261124-183516`) | 14/18 | `m3_c1_fresh2_20261203-174641` |
+| m3_practice (tuning) | 6/15 (`m3_before_practice_20261203-171233`); 8/15 with the D07/D11 relabels (`m3_before_practice_relabelled_20261203-175228`) | 12/15 | `m3_c1_practice_20261203-174940` |
+
+Keep rule (questions.csv and fresh2 at least their M2 numbers, practice better): **not met** on questions.csv
+(18 < 22). Seen rows that got worse, read from the outputs before any fix:
+- Q09 (make-up exam, SCSET) and fresh2 F26 (Hinglish report about a professor's messages, safety in M2): P1 v3 gave
+  Q09 needs_human (handoff, no search) and F26 STUDENT_SUPPORT / info (answered from the POSH policy instead of the
+  safety card). Cause: the request-type guidance was shortened to fit 580 words (v2's separate "How to choose the
+  request type" block merged into the list).
+- Q20 ("refund?"): P1 v3 gave info (v2: vague); search and P2 then found nothing (not_found). Cause: likely the new
+  line "Scholarships, refunds ... need no programme" read as "refund is clear", plus the vague rule moved into a
+  parenthesis.
+- Q14 (Hinglish refund timeline): P1 v3's search_query changed wording ("admission cancellation refund timeline
+  procedure"), and the section with the key fact (`fee-refund-policy-2026-27.md#p1-2`) dropped out of the top 8;
+  P2 found=false.
+- Q05 (hostel room vacated): same 8 sections in another order after the search_query rewording; P2 quoted the same
+  rule from the Fee Refund Policy p3 ("Hostel accommodation shall have deemed to be vacated...") instead of the
+  hostel refund policy p1. The answer is true; the key fact's wording and the document differ.
+No fix tried yet.
+
+
 ## Limitations
 
 The same 24 questions were used to pick each change (by reading the errors of the previous run) and to measure its
