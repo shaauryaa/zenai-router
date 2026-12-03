@@ -139,6 +139,10 @@ conflicting citation instead of picking silently.
 
 Each rule fixes a failure seen in a run; the failing rows are named.
 
+Status, 3 Dec 2026: router P1 v3 and v3.1, which carry the conversation, chitchat and programme rules below, did not
+meet their keep rules (docs/iteration_log.md, C1 and C1b). The default pipeline uses router P1 v2 again, so these
+rules are not in it; only the search folders rule (last paragraph) is.
+
 **Conversation memory** (fixes practice D05 and fresh check 2 F28: a follow-up ran on its own).
 
 - The router reads the last two turns of the chat as data: the student's message, ZEN AI's action and a summary of
@@ -165,7 +169,10 @@ answered from one programme's rulebook).
   "BA LLB"). If the question needs a programme and none is known, the topic is `vague` and ZEN AI asks one short
   question: "Which programme are you in, for example B.Tech CSE, BBA or MBA?"
 - Rules that are the same for everyone do not need a programme: scholarships, refunds, late and service fees
-  (re-evaluation, hostel, transport), hostel, IT, campus services, student support, registrar documents.
+  (re-evaluation, hostel, transport), hostel, IT, campus services, student support, registrar documents, and dates
+  in the academic calendar (semester start and end, holidays, exam weeks) (router P1 v3.1, fixes practice D14).
+- A one- or two-word message such as "fees?" or "refund?" is `vague`: ZEN AI asks what the student wants to know
+  (router P1 v3.1, fixes Q20).
 - When the programme is known, the academic search uses that programme's rules file.
 
 **Search folders.** A router domain may search more than one knowledge folder: `CAMPUS_SERVICES` searches

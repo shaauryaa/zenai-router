@@ -1,4 +1,5 @@
-"""Router P1 v3 (Milestone 3): prompts/v3/P1_router.md. P1 v2 (helpdesk/router_v2.py) is unchanged.
+"""Router P1 v3 (Milestone 3): prompts/v3/P1_router.md, and P1 v3.1 (prompts/v3_1/P1_router.md: same code, another
+template, version="v3.1"). P1 v2 (helpdesk/router_v2.py) is unchanged.
 
 Same call pattern as v2: system prompt + user message, JSON mode, one retry with the error on an unusable reply,
 then a fallback topic with domain and request_type None (-> handoff). The user message is
@@ -21,6 +22,7 @@ from zenai.providers import JSONParseError
 
 TEMPLATE_MARKER = "<!-- TEMPLATE -->"
 PROMPT_FILE = PROMPTS / "v3" / "P1_router.md"
+PROMPT_FILES = {"v3": PROMPT_FILE, "v3.1": PROMPTS / "v3_1" / "P1_router.md"}  # same code, two templates
 
 DomainV3 = Literal["IT", "FEES", "ACADEMICS", "HOSTEL", "CAMPUS_SERVICES", "STUDENT_SUPPORT", "OUT_OF_SCOPE"]
 RequestTypeV3 = Literal["info", "needs_human", "vague", "not_campus", "chitchat"]
@@ -48,23 +50,24 @@ class ReplyV3(BaseModel):
         return self
 
 
-def template() -> str:
-    text = PROMPT_FILE.read_text(encoding="utf-8")
+def template(version: str = "v3") -> str:
+    path = PROMPT_FILES[version]
+    text = path.read_text(encoding="utf-8")
     if TEMPLATE_MARKER not in text:
-        raise ValueError(f"{PROMPT_FILE} has no {TEMPLATE_MARKER} line")
+        raise ValueError(f"{path} has no {TEMPLATE_MARKER} line")
     return text.split(TEMPLATE_MARKER, 1)[1].strip()
 
 
-def system_prompt() -> str:
-    return template() + "\n"
+def system_prompt(version: str = "v3") -> str:
+    return template(version) + "\n"
 
 
-def word_count() -> int:
-    return len(template().split())
+def word_count(version: str = "v3") -> int:
+    return len(template(version).split())
 
 
-def file_sha256() -> str:
-    return hashlib.sha256(PROMPT_FILE.read_bytes()).hexdigest()
+def file_sha256(version: str = "v3") -> str:
+    return hashlib.sha256(PROMPT_FILES[version].read_bytes()).hexdigest()
 
 
 def user_message(message: str, history: list[dict] | None = None) -> str:
@@ -72,8 +75,8 @@ def user_message(message: str, history: list[dict] | None = None) -> str:
     return (past + "\n\n" if past else "") + f"Student message: {message}"
 
 
-def _messages(message: str, history: list[dict] | None) -> list[dict]:
-    return [{"role": "system", "content": system_prompt()},
+def _messages(message: str, history: list[dict] | None, version: str = "v3") -> list[dict]:
+    return [{"role": "system", "content": system_prompt(version)},
             {"role": "user", "content": user_message(message, history)}]
 
 
@@ -89,10 +92,11 @@ def _parse(provider, messages: list[dict]) -> tuple[ReplyV3 | None, str, str]:
         return None, raw, str(e).splitlines()[0]
 
 
-def classify(message: str, provider, history: list[dict] | None = None) -> tuple[list[TopicV3], dict]:
-    """Split and label a message with P1 v3. meta holds attempts, fallback, "standalone" (the message itself when P1
+def classify(message: str, provider, history: list[dict] | None = None,
+             version: str = "v3") -> tuple[list[TopicV3], dict]:
+    """Split and label a message with P1 v3 (or v3.1). meta holds attempts, fallback, "standalone" (the message itself when P1
     gave none) and "programme". On two unusable replies: one unlabelled topic (-> handoff)."""
-    messages = _messages(message, history)
+    messages = _messages(message, history, version)
     reply, raw, error = _parse(provider, messages)
     meta: dict = {"attempts": 1, "fallback": False}
     if reply is None:

@@ -750,7 +750,7 @@ def ask(question: str) -> None:
         return reply(error=f"You've reached the limit of {MAX_QUESTIONS} questions for this session. "
                            "Please come back later.")
     st.session_state["asked"] += 1
-    v3 = pipeline.FINAL["router"] == "v3"  # P1 v3 reads the history itself; the M2 pipeline joins after a clarify
+    v3 = pipeline.FINAL["router"] in pipeline.V3_ROUTERS  # P1 v3 / v3.1 read the history itself; the M2 pipeline joins after a clarify
     history = list(chat.get("history") or [])
     run_on, previous = (question, "") if v3 else followup.resolve(chat.get("last_turn"), question)
     extra: list[str] = []

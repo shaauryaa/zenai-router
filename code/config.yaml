@@ -6,8 +6,9 @@ provider:
   # own daily cap) is sent once to this model. Evaluation runs (profile "eval") never use it.
   # Test calls on 03/12/2026, one each: gemini-3.5-flash 503 on every try; gemini-3.6-flash no reply in 20+ minutes;
   # gemini-3.7-flash HTTP 503 (high demand); gemini-2.5-flash HTTP 404 (not available to new users). None answered,
-  # so this stays gemini-3.5-flash until one does.
-  fallback_chat_model: gemini-3.5-flash
+  # so this stayed gemini-3.5-flash until one did. Second test on 03/12/2026 (one call, 25 s timeout):
+  # gemini-3-flash-preview answered in 2.1 s, so it is the fallback (gemini-3.8-flash was not called).
+  fallback_chat_model: gemini-3-flash-preview
   # Retry profiles: see RETRY_PROFILES in zenai/providers.py (app: 2 tries, at most 6 s of backoff, 25 s request
   # timeout, then the fallback once; eval: 5 tries, no wait limit, no fallback). Override per key here:
   # retry_profiles: {app: {tries: 2, max_wait_seconds: 6.0}}

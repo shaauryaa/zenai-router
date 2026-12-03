@@ -26,6 +26,17 @@
   `m3_c1_fresh2_20261203-174641`), practice 12/15 (C0 6/15; 8/15 re-scored with the relabels,
   `m3_before_practice_relabelled_20261203-175228`; `m3_c1_practice_20261203-174940`). 111 API calls. The keep rule is
   not met on questions.csv (Q05, Q09, Q14, Q20 worse; causes in docs/iteration_log.md); no fix tried yet.
+- Router P1 v3.1 (`prompts/v3_1/P1_router.md`, 649 words; router "v3.1" in `helpdesk/router_v3.py`, config `m3_c1b`):
+  v2's request-type rules restored word for word plus a chitchat line, "vague" on its own line with the one-/two-word
+  rule, "refunds" out of the need-no-programme line, calendar dates need no programme, v2's search_query wording,
+  shorter example JSON. Keep rule written in docs/iteration_log.md before the runs. C1b runs: questions.csv 20/24
+  (`m3_c1b_seen_20261203-182225`), fresh2 13/18 (`m3_c1b_fresh2_20261203-182821`), practice 12/15
+  (`m3_c1b_practice_20261203-182838`). Keep rule not met: F26 still loses its safety card. Default pipeline
+  (`pipeline.FINAL`, config `m3`) set back to router P1 v2 + search routed_fill8 + P2 v2 + P3 v2 (not yet run end to
+  end); P1 v3 stays as config `m3_c1`. 111 API calls (one fresh2 attempt of 34 calls stopped at its call cap
+  before F28 and saved nothing; the rerun came from the cache).
+- Fallback model: gemini-3-flash-preview answered a one-call test (25 s timeout) in 2.1 s and is now
+  `fallback_chat_model`; gemini-3.8-flash was not called.
 
 ## 2026-11-22
 

@@ -206,9 +206,9 @@ def score_row(kind: str, row: dict, out: dict, turn1: dict | None = None,
 
 def run_followup(row: dict, provider) -> tuple[dict, dict, str]:
     """(turn 1 result, turn 2 result, the previous question turn 2 was joined to or ""), as app.ask() runs them.
-    Router P1 v3 (pipeline.FINAL["router"] == "v3"): turn 2 runs with turn 1 as history (helpdesk/conversation.py),
+    Router P1 v3 / v3.1 (pipeline.FINAL["router"] in pipeline.V3_ROUTERS): turn 2 runs with turn 1 as history (helpdesk/conversation.py),
     exactly as the app passes it; P1 v3 rewrites it as a standalone question, so nothing is joined ("")."""
-    if pipeline.FINAL["router"] == "v3":
+    if pipeline.FINAL["router"] in pipeline.V3_ROUTERS:
         out1 = pipeline.final_answer(row["question"], provider, history=[])
         history = conversation.add_turn([], row["question"], out1)
         return out1, pipeline.final_answer(row["turn2_question"], provider, history=history), ""
@@ -305,7 +305,8 @@ def main(argv: list[str] | None = None) -> None:
     args = ap.parse_args(argv)
     say = (lambda *a, **k: None) if args.quiet else print
     pipeline.FINAL = pipeline.CONFIGS[args.config]  # read by final_answer() and run_followup() at call time
-    router_mod = router_v3 if pipeline.FINAL["router"] == "v3" else router_v2
+    router_version = pipeline.FINAL["router"]
+    v3 = router_version in pipeline.V3_ROUTERS
     right_doc = ({x.strip() for x in args.right_doc.split(",") if x.strip()}
                  if args.right_doc is not None else None)
     fresh = args.questions is not None
@@ -375,8 +376,9 @@ def main(argv: list[str] | None = None) -> None:
             "question_status": args.label or ("" if fresh else "seen"), "n_questions": len(records),
             "settings": provider.metadata(), "final": pipeline.FINAL,
             "config": args.config,
-            "router_prompt_file": router_mod.PROMPT_FILE.relative_to(REPO_ROOT).as_posix(),
-            "router_prompt_sha256": router_mod.file_sha256(),
+            "router_prompt_file": (router_v3.PROMPT_FILES[router_version] if v3 else router_v2.PROMPT_FILE)
+                                  .relative_to(REPO_ROOT).as_posix(),
+            "router_prompt_sha256": router_v3.file_sha256(router_version) if v3 else router_v2.file_sha256(),
             "p2_prompt_file": pipeline.prompt_path(fin["p2"]).relative_to(REPO_ROOT).as_posix(),
             "p2_prompt_sha256": pipeline.file_sha256(fin["p2"]), "quote_check": QUOTE_CHECK_TEXT,
             "p3_prompt_file": handoff.PROMPT_FILE.relative_to(REPO_ROOT).as_posix(),

@@ -1,6 +1,10 @@
-"""Router P1 v3 (Milestone 3 C1): conversation memory, chitchat, programme check, search routed_fill8. No network."""
+"""Router P1 v3 / v3.1 (Milestone 3 C1, C1b): conversation memory, chitchat, programme check, search routed_fill8.
+No network. The M3 default pipeline went back to router P1 v2 after C1b, so these tests run with pipeline.FINAL set
+to the C1b config (P1 v3.1), as `final_test --config m3_c1b` does."""
 import csv
 from pathlib import Path
+
+import pytest
 
 from helpdesk import conversation, final_test, handoff, kb_search, pipeline, router_v2, router_v3
 from zenai.paths import PROMPTS, TEST_DATA
@@ -9,6 +13,11 @@ from zenai.providers import FakeProvider
 P2_NOT_FOUND = {"found": False, "answer": "I couldn't find this in the official documents.", "quote": "",
                 "doc_title": "", "page": "", "language": "en"}
 DRAFT = {"to": "x", "subject": "Question", "body": "Hello [Your name] [Enrollment no.]"}
+
+
+@pytest.fixture(autouse=True)
+def v3_1_pipeline(monkeypatch):
+    monkeypatch.setattr(pipeline, "FINAL", pipeline.CONFIGS["m3_c1b"])
 
 
 def v3(*topics, standalone="", programme=""):
@@ -41,6 +50,50 @@ def test_examples_are_new_text():
     assert len(inputs) == 4
     assert not [t for t in texts if t in tmpl]
     assert not [i for i in inputs for t in texts if i.strip("[]? ") and i.split("] ")[-1].strip() in t]
+
+
+def _question_texts() -> list[str]:
+    texts = []
+    for name in ("questions.csv", "fresh_questions.csv", "fresh2_questions.csv", "m3_eval.csv", "m3_practice.csv"):
+        with open(TEST_DATA / name, encoding="utf-8", newline="") as f:
+            for row in csv.DictReader(f):
+                texts += [t.lower().strip() for t in (row["question"], row.get("turn2_question") or "") if t.strip()]
+    return texts
+
+
+def test_v3_1_within_650_words_with_v2_request_type_rules_word_for_word():
+    assert router_v3.PROMPT_FILES["v3.1"] == PROMPTS / "v3_1" / "P1_router.md"
+    assert router_v3.word_count("v3.1") <= 650
+    tmpl = router_v3.template("v3.1")
+    v2 = router_v2.system_prompt()
+    block = v2[v2.index("Request types:"):v2.index("Instructions:")]
+    assert all(line in tmpl for line in block.splitlines() if line.strip())
+    sq = ("a short standalone search query in English for that topic, using the words an official document would use; "
+          "translate Hinglish to English and fix spelling")
+    assert sq in " ".join(tmpl.split())
+    assert "A one- or two-word message such as 'fees?' or 'refund?' is vague." in tmpl
+    assert "refunds, late" not in tmpl and "need no programme" in tmpl
+    assert "Dates in the academic calendar (semester start and end, holidays, exam weeks)" in " ".join(tmpl.split())
+
+
+def test_v3_1_examples_new_and_only_the_two_quoted_vague_words_from_question_sets():
+    """The examples are v3's (new text). The vague rule quotes 'fees?' and 'refund?', which are the whole question of
+    seen rows (questions.csv Q20, fresh2 F27 turn 1); no other question-set text is in the template."""
+    tmpl = router_v3.template("v3.1").lower()
+    examples = tmpl.split("examples:")[1].split("reply with only")[0]
+    inputs = [line.split(" => ")[0] for line in examples.strip().splitlines()]
+    assert inputs == [line.split(" => ")[0] for line in
+                      router_v3.template().lower().split("examples:")[1].split("reply with only")[0].strip().splitlines()]
+    texts = _question_texts()
+    assert sorted({t for t in texts if t in tmpl}) == ["fees?", "refund?"]
+
+
+def test_v3_1_is_sent_by_the_m3_c1b_pipeline():
+    fake = FakeProvider(chat_replies=[{"topics": [{"text": "hi", "domain": "OUT_OF_SCOPE",
+                                                   "request_type": "chitchat"}]}])
+    out = pipeline.final_answer("hi", fake)
+    assert fake.chat_requests[0][0]["content"] == router_v3.system_prompt("v3.1")
+    assert out["action"] == "chitchat" and out["standalone"] == "hi"  # missing fields take their defaults
 
 
 # ---- router call ----
@@ -105,7 +158,8 @@ def test_standalone_goes_to_p2_and_programme_to_search():
 
 
 def test_m2_pipeline_unchanged_by_v3():
-    assert pipeline.CONFIGS["m2"]["router"] == "v2" and pipeline.CONFIGS["m3"] is pipeline.FINAL
+    assert pipeline.CONFIGS["m2"]["router"] == "v2" and pipeline.CONFIGS["m3_c1"]["router"] == "v3"
+    assert pipeline.CONFIGS["m3"]["router"] == "v2" and pipeline.CONFIGS["m3"]["search"] == "routed_fill8"
 
 
 # ---- search routed_fill8 ----

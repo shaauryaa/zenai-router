@@ -65,7 +65,8 @@ NOT_FOUND_TEXT = re.compile(r"couldn['’]?t find this in the official documents
 FIRST_QUOTE = re.compile(r"[\"“](.+?)[\"”]", re.S)
 JSON_KEYS = ("found", "answer", "quote", "doc_title", "page", "language")
 ROUTER_ACTIONS = {"not_campus": "refuse", "vague": "clarify", "needs_human": "handoff", "chitchat": "chitchat"}
-ROUTERS = ("v1", "v2", "v3")
+ROUTERS = ("v1", "v2", "v3", "v3.1")
+V3_ROUTERS = ("v3", "v3.1")  # helpdesk/router_v3.py: chat history, standalone, programme, chitchat
 SEARCHES = ("route5", "routed5_all3", "routed5_all3_prog", "dual_prog", "routed_fill8")
 
 _PROVIDER: Provider | None = None
@@ -320,8 +321,8 @@ def answer(question: str, p2_version: str, provider=None, router: str = "v1", se
     provider = provider or default_provider()
 
     # b. P1 router (frozen v1, P1 v2, or P1 v3 with the chat history)
-    if router == "v3":
-        topics, router_meta = router_v3.classify(question, provider, history)
+    if router in V3_ROUTERS:
+        topics, router_meta = router_v3.classify(question, provider, history, version=router)
         out["history"] = list(history or [])
     else:
         topics, router_meta = (classify if router == "v1" else router_v2.classify)(question, provider)
@@ -330,7 +331,7 @@ def answer(question: str, p2_version: str, provider=None, router: str = "v1", se
     out["first_topic"] = {"domain": first.domain, "request_type": first.request_type}
     out["llm_calls"] += router_meta["attempts"]
     p2_question = question
-    if router == "v3":
+    if router in V3_ROUTERS:
         out["standalone"] = p2_question = router_meta.get("standalone") or question
         out["programme"] = router_meta.get("programme", "")
         out["p2_question"] = p2_question
@@ -429,8 +430,13 @@ def answer_topic(topic: dict, question: str, p2_version: str, provider, search: 
 # Q09 a wrong "yes"). It stays an option (search="dual_prog"), not used by FINAL.
 M2_FINAL = {"router": "v2", "search": "routed5_all3_prog", "p2": "v2", "p3": "v2", "topics": 2}
 # Milestone 3 (C1): router P1 v3 (memory, programme check, chitchat) + search routed_fill8; P2 v2 and P3 v2 unchanged.
-FINAL = {"router": "v3", "search": "routed_fill8", "p2": "v2", "p3": "v2", "topics": 2}
-CONFIGS = {"m2": M2_FINAL, "m3": FINAL}
+M3_C1 = {"router": "v3", "search": "routed_fill8", "p2": "v2", "p3": "v2", "topics": 2}
+# Milestone 3 (C1b): router P1 v3.1 (v2's request-type rules restored, vague and calendar fixes); rest as C1.
+M3_C1B = {"router": "v3.1", "search": "routed_fill8", "p2": "v2", "p3": "v2", "topics": 2}
+# M3 default after C1b failed its keep rule (F26 lost its safety card; docs/iteration_log.md): router P1 v2 again,
+# with the C1 search fix routed_fill8 (its recall result held), P2 v2, P3 v2. P1 v3 / v3.1 stay as m3_c1 / m3_c1b.
+FINAL = {"router": "v2", "search": "routed_fill8", "p2": "v2", "p3": "v2", "topics": 2}
+CONFIGS = {"m2": M2_FINAL, "m3_c1": M3_C1, "m3_c1b": M3_C1B, "m3": FINAL}
 # The 22 Nov final pipeline as re-scored from the cache in sprint S1 (one topic, old search, P2 v2).
 S1_FINAL = {"router": "v2", "search": "routed5_all3", "p2": "v2", "p3": "v2", "topics": 1}
 
