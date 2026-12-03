@@ -234,7 +234,11 @@ def get_index() -> kb_search.KBIndex:
 
 @st.cache_resource
 def get_provider():
-    return pipeline.default_provider()
+    """The shared provider with the "app" retry profile: 2 tries on the main model, at most ~6 s of backoff and a
+    request timeout, then the fallback model once (evaluation runs use the long "eval" profile, no fallback)."""
+    provider = pipeline.default_provider()
+    provider.use_profile("app")
+    return provider
 
 
 @st.cache_resource

@@ -1,5 +1,21 @@
 # Changelog
 
+## 2026-12-03 (Milestone 3)
+
+- The three C0 run folders (`test-data/runs/m3_before_baseline_20261203-170920`, `m3_before_m2final_20261203-171018`,
+  `m3_before_practice_20261203-171233`) record commit 0b9ae7f with "uncommitted changes": they were produced by the code
+  committed in a602dc2 (now 794f878 after the m3 history rewrite below), and the cache replay of fresh check 2 showed
+  the frozen pipeline unchanged. The folders are not touched.
+- m3 history rewritten before its first push (backup tag `m3-backup-c1`): the question-sets commit no longer changes
+  `test-data/questions.csv` (byte-identical to b1033e6 again; the Q16 conflict is recorded under "Known label issues" in
+  `test-data/README.md`, and every Milestone 2 number was scored with the old label).
+- Practice set: D07 and D11 relabelled handoff -> answer (whom-to-contact questions are info); EVAL labels unchanged.
+- Retry profiles (`zenai/providers.py`): the app uses "app" (2 tries on the main model, at most 6 s of backoff, 25 s
+  request timeout, then the fallback model once); every runner uses "eval" (5 tries, no fallback). Timeouts and
+  network errors are now retried like HTTP 5xx. Fallback candidates tested once each on 03/12/2026: gemini-3.6-flash no
+  reply in 20+ minutes, gemini-3.7-flash HTTP 503, gemini-2.5-flash HTTP 404; `fallback_chat_model` stays
+  gemini-3.5-flash.
+
 ## 2026-11-22
 
 Milestone 2 started. Repository reorganised into the course layout (code/, prompts/, test-data/, docs/). No files

@@ -72,7 +72,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--label", default="", help="status of the questions, e.g. 'M3 evaluation set, unseen'")
     ap.add_argument("--max-calls", type=int, help="stop (nothing saved) before a row that could exceed N API calls")
     ap.add_argument("--no-fallback", action="store_true",
-                    help="never answer with the fallback chat model: a provider error stops the run")
+                    help="kept for old command lines: runs always use the eval retry profile (no fallback model)")
     ap.add_argument("--quiet", action="store_true", help="print only the run folder, API calls and cache hits")
     args = ap.parse_args(argv)
     say = (lambda *a, **k: None) if args.quiet else print
@@ -80,8 +80,9 @@ def main(argv: list[str] | None = None) -> None:
     with open(questions, encoding="utf-8", newline="") as f:
         rows = list(csv.DictReader(f))
     provider = pipeline.default_provider()
-    if args.no_fallback:
-        provider.allow_fallback = False
+    if hasattr(provider, "use_profile"):
+        provider.use_profile("eval")  # long retries, never the fallback model: a provider error stops the run
+    provider.allow_fallback = False
     started = datetime.now()
     records = []
     for row in rows:
@@ -113,7 +114,8 @@ def main(argv: list[str] | None = None) -> None:
             "template_identical_to_p2_v1": template == v1,
             "search": "helpdesk.kb_search.search(message, k=5): BM25 over every kb folder",
             "followup_rows": "turn 2 sent on its own (no memory)", "two_question_rows": "whole message sent",
-            "no_fallback": args.no_fallback,
+            "no_fallback": not getattr(provider, "allow_fallback", False),
+            "retry_profile": getattr(provider, "profile", None),
             "models_used": sorted({m for r in records for m in (r["model_used"] or "").split("+") if m}),
             "git": git_info(), "api_calls": stats["calls_made"], "cache_hits": stats["cache_hits"]}
     folder = RUNS / run_id

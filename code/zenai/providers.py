@@ -4,11 +4,14 @@ Every LLM and embedding call in the project goes through Provider (or FakeProvid
 Responses are cached on disk in .cache/, keyed by sha256 of (provider, model, request payload),
 so re-running the same request never costs quota.
 
-Fallback chat model (Milestone 3, live demo safety net): if a chat request to the main model still fails after the
-retries (a ProviderError other than DailyCapError, our own daily cap), the same request is sent once to
-`fallback_chat_model` from config.yaml. Its reply is cached under the fallback model's own key. Evaluation runs set
-allow_fallback = False, so every report number comes from the main model. `models_used` lists the model that
-answered each chat call (cache hits included), in order.
+Retry profiles (Milestone 3, RETRY_PROFILES, overridable in config.yaml provider.retry_profiles):
+- "eval" (the default; every runner and evaluation script): up to 5 tries with exponential backoff on 429/5xx, no
+  wait limit, and never the fallback model, so every report number comes from the main model.
+- "app" (the Streamlit app, live demo): 2 tries on the main model with at most max_wait_seconds of backoff in total
+  and a per-request timeout; if both fail (a ProviderError other than DailyCapError, our own daily cap), the same
+  request is sent once to `fallback_chat_model` from config.yaml. Its reply is cached under the fallback model's
+  own key.
+`models_used` lists the model that answered each chat call (cache hits included), in order.
 """
 from __future__ import annotations
 
@@ -32,6 +35,12 @@ JSON_INSTRUCTION = "Reply with a single JSON object only: no markdown fences and
 # Google resets free-tier daily quotas at midnight Pacific time. A fixed UTC-8 offset is used so no
 # timezone database is needed; during daylight saving it resets our counter an hour late (conservative).
 QUOTA_TZ = timezone(timedelta(hours=-8))
+
+
+RETRY_PROFILES = {
+    "eval": {"tries": 5, "max_wait_seconds": None, "fallback": False, "timeout_seconds": None},
+    "app": {"tries": 2, "max_wait_seconds": 6.0, "fallback": True, "timeout_seconds": 25.0},
+}
 
 
 class ProviderError(RuntimeError):
@@ -154,13 +163,15 @@ class Provider:
     throttling and retries. The provider is chosen by resolve_provider_cfg()."""
 
     def __init__(self, cfg: dict, cache_dir: Path | None = None, client: Any = None,
-                 sleep: Callable[[float], None] = time.sleep, allow_fallback: bool = True):
+                 sleep: Callable[[float], None] = time.sleep, allow_fallback: bool | None = None,
+                 profile: str = "eval"):
         p = resolve_provider_cfg(cfg)
+        self.retry_profiles = {k: {**v, **((p.get("retry_profiles") or {}).get(k) or {})}
+                               for k, v in RETRY_PROFILES.items()}
         self.name = p["name"]
         self.embed_dim = p.get("embed_dim")  # when set, every embedding must have this length
         self.chat_model = p["chat_model"]
         self.fallback_chat_model = p.get("fallback_chat_model")
-        self.allow_fallback = allow_fallback  # evaluation runners set this to False
         self.models_used: list[str] = []  # the model that answered each chat call, in order
         self.fallbacks: list[dict] = []  # one entry per request answered by the fallback model
         self.embed_model = p["embed_model"]
@@ -171,7 +182,9 @@ class Provider:
         self.limiters = {"chat": RateLimiter(p["chat_requests_per_minute"], sleep),
                          "embed": RateLimiter(p["embed_requests_per_minute"], sleep)}
         self.sleep = sleep
-        self.max_tries = 5
+        self.use_profile(profile)
+        if allow_fallback is not None:
+            self.allow_fallback = allow_fallback
         self.cache_dir = Path(cache_dir) if cache_dir else CACHE
         self.usage = DailyUsage(self.cache_dir / "usage.json")
 
@@ -195,6 +208,18 @@ class Provider:
 
         self.calls_made = 0
         self.cache_hits = 0
+
+    def use_profile(self, name: str) -> None:
+        """Switch the retry profile ("eval" or "app"): tries on the main model, total backoff limit, request timeout
+        and whether the fallback model may answer."""
+        if name not in self.retry_profiles:
+            raise ValueError(f"unknown retry profile {name!r}; choose one of {', '.join(self.retry_profiles)}")
+        prof = self.retry_profiles[name]
+        self.profile = name
+        self.max_tries = int(prof["tries"])
+        self.max_wait = prof.get("max_wait_seconds")
+        self.timeout = prof.get("timeout_seconds")
+        self.allow_fallback = bool(prof.get("fallback"))
 
     # ---- cache ----
 
@@ -222,29 +247,43 @@ class Provider:
 
     def _request(self, kind: str, fn: Callable[[], Any], tries: int | None = None) -> Any:
         """Send one request with throttling, daily cap check and backoff on 429/5xx (at most `tries` attempts,
-        default max_tries)."""
+        default max_tries). With max_wait set (app profile), the backoff sleeps add up to at most max_wait seconds;
+        a retry that would need more is not made."""
         tries = tries or self.max_tries
+        waited = 0.0
         cap = self.daily_caps[kind]
         if cap is not None and self.usage.count(kind) >= cap:
             raise DailyCapError(f"daily {kind} cap of {cap} requests reached (counted in {self.usage.path}); "
                              "try again after the quota resets at midnight Pacific time")
-        last: openai.APIStatusError | None = None
+        last: openai.APIStatusError | openai.APIConnectionError | None = None
         for attempt in range(tries):
             self.limiters[kind].wait()
             self.calls_made += 1
             try:
                 result = fn()
-            except openai.APIStatusError as e:
-                if e.status_code != 429 and e.status_code < 500:
+            except (openai.APIStatusError, openai.APIConnectionError) as e:
+                # APIConnectionError: no HTTP response (network error, or the app profile's request timeout)
+                if isinstance(e, openai.APIStatusError) and e.status_code != 429 and e.status_code < 500:
                     raise
                 last = e
                 if "perday" in str(e).lower():
                     break  # waiting will not help with a daily quota
                 if attempt < tries - 1:
-                    self.sleep(max(_retry_after_seconds(e), 2.0 * 2 ** attempt))
+                    delay = 2.0 * 2 ** attempt
+                    if isinstance(e, openai.APIStatusError):
+                        delay = max(_retry_after_seconds(e), delay)
+                    if self.max_wait is not None:
+                        delay = min(delay, self.max_wait - waited)
+                        if delay <= 0:
+                            break  # the wait budget is spent
+                    self.sleep(delay)
+                    waited += delay
                 continue
             self.usage.add(kind)
             return result
+        if not isinstance(last, openai.APIStatusError):
+            raise ProviderError(f"{kind} request to {self.name} got no response after {attempt + 1} tries "
+                                f"(timeout or network error). Last error: {type(last).__name__}: {last}")
         raise QuotaError(f"{kind} request to {self.name} failed after {attempt + 1} tries "
                          f"(HTTP {last.status_code}): the daily or per-minute cap was probably hit. "
                          f"Last error: {last}")
@@ -301,7 +340,9 @@ class Provider:
             if self.effort_active:
                 kwargs["reasoning_effort"] = self.reasoning_effort
             try:
-                resp = self._request("chat", lambda: self.client.chat.completions.create(**kwargs), tries=tries)
+                extra = {"timeout": self.timeout} if self.timeout else {}
+                resp = self._request("chat", lambda: self.client.chat.completions.create(**kwargs, **extra),
+                                     tries=tries)
             except openai.BadRequestError as e:
                 msg = str(e).lower()
                 if self.effort_active and ("reasoning" in msg or "thinking" in msg):
@@ -358,6 +399,7 @@ class Provider:
                 "reasoning_effort_requested": self.reasoning_effort,
                 "reasoning_effort_sent": self.reasoning_effort if self.effort_active else None,
                 "json_mode": "response_format" if self.json_mode else "prompt_instruction",
+                "retry_profile": self.profile, "max_tries": self.max_tries, "max_wait_seconds": self.max_wait,
                 "fallback_chat_model": self.fallback_chat_model, "fallback_allowed": self.allow_fallback,
                 "fallback_requests": len(self.fallbacks)}
         if self.embed_dim is not None:

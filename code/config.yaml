@@ -2,9 +2,15 @@ provider:
   name: gemini
   base_url: https://generativelanguage.googleapis.com/v1beta/openai/
   chat_model: gemini-3.5-flash-lite
-  # Live-demo safety net: a chat request that still fails after the retries (not our own daily cap) is sent once to
-  # this model. Closest non-Lite Flash model the key can use (models.list, 03/12/2026). Evaluation runs never use it.
+  # Live-demo safety net (retry profile "app" only): a chat request that still fails after the app's 2 tries (not our
+  # own daily cap) is sent once to this model. Evaluation runs (profile "eval") never use it.
+  # Test calls on 03/12/2026, one each: gemini-3.5-flash 503 on every try; gemini-3.6-flash no reply in 20+ minutes;
+  # gemini-3.7-flash HTTP 503 (high demand); gemini-2.5-flash HTTP 404 (not available to new users). None answered,
+  # so this stays gemini-3.5-flash until one does.
   fallback_chat_model: gemini-3.5-flash
+  # Retry profiles: see RETRY_PROFILES in zenai/providers.py (app: 2 tries, at most 6 s of backoff, 25 s request
+  # timeout, then the fallback once; eval: 5 tries, no wait limit, no fallback). Override per key here:
+  # retry_profiles: {app: {tries: 2, max_wait_seconds: 6.0}}
   embed_model: gemini-embedding-2
   api_key_env: GEMINI_API_KEY
   temperature: 0

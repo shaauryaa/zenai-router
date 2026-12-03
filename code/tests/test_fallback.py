@@ -1,9 +1,12 @@
 """Fallback chat model (Milestone 3 live-demo safety net), with fake clients: no network.
 
 Main model fails after its retries -> the same request goes once to fallback_chat_model; our own daily cap and
-evaluation runs (allow_fallback = False) never fall back; the app shows a friendly error when both models fail."""
+evaluation runs (allow_fallback = False) never fall back; the app shows a friendly error when both models fail.
+Retry profiles: "app" (2 tries, at most 6 s of backoff, request timeout, then the fallback once) and "eval" (the
+default: 5 tries, no wait limit, never the fallback)."""
 from pathlib import Path
 
+import httpx2 as httpx  # openai 3.x ships httpx2
 import openai
 import pytest
 
@@ -30,9 +33,77 @@ def failing_main(fallback_fails: bool = False):
 
 
 def make(tmp_path, client, cfg=CFG, **kw):
+    kw.setdefault("profile", "app")
     p = Provider(cfg, cache_dir=tmp_path, client=client, sleep=lambda s: None, **kw)
     p.max_tries = 3
     return p
+
+
+def test_app_profile_two_tries_six_seconds_then_fallback(tmp_path):
+    sleeps = []
+    client = FakeClient(chat=lambda kw: (_ for _ in ()).throw(api_error(
+        openai.InternalServerError, 503, "overloaded", {"retry-after": "30"})) if kw["model"] == "main-m"
+        else chat_reply('{"answer": "from fallback"}'))
+    p = Provider(CFG, cache_dir=tmp_path, client=client, sleep=sleeps.append, profile="app")
+    assert p.chat_json(MSGS) == {"answer": "from fallback"}
+    assert [c["model"] for c in client.chat_calls] == ["main-m", "main-m", "fb-m"]
+    assert sum(sleeps) <= 6.0 and sleeps == [6.0]  # retry-after 30 s is cut to the 6 s budget
+    assert all(c.get("timeout") == 25.0 for c in client.chat_calls)
+    assert p.metadata()["retry_profile"] == "app"
+
+
+def test_app_profile_timeout_falls_back(tmp_path):
+    def chat(kw):
+        if kw["model"] == "main-m":
+            raise openai.APITimeoutError(request=httpx.Request("POST", "https://example.test"))
+        return chat_reply('{"answer": "from fallback"}')
+    client = FakeClient(chat=chat)
+    p = Provider(CFG, cache_dir=tmp_path, client=client, sleep=lambda s: None, profile="app")
+    assert p.chat_json(MSGS) == {"answer": "from fallback"}
+    assert [c["model"] for c in client.chat_calls] == ["main-m", "main-m", "fb-m"]
+
+
+def test_eval_profile_is_the_default_long_retries_no_fallback(tmp_path):
+    sleeps = []
+    client = FakeClient(chat=failing_main())
+    p = Provider(CFG, cache_dir=tmp_path, client=client, sleep=sleeps.append)
+    assert p.profile == "eval" and p.allow_fallback is False
+    with pytest.raises(QuotaError):
+        p.chat_json(MSGS)
+    assert [c["model"] for c in client.chat_calls] == ["main-m"] * 5
+    assert sleeps == [2.0, 4.0, 8.0, 16.0]  # the unchanged long backoff
+    assert all("timeout" not in c for c in client.chat_calls)
+
+
+def test_eval_profile_retries_a_timeout_then_raises(tmp_path):
+    def chat(kw):
+        raise openai.APITimeoutError(request=httpx.Request("POST", "https://example.test"))
+    client = FakeClient(chat=chat)
+    p = Provider(CFG, cache_dir=tmp_path, client=client, sleep=lambda s: None)
+    with pytest.raises(ProviderError, match="no response"):
+        p.chat_text(MSGS)
+    assert len(client.chat_calls) == 5
+
+
+def test_retry_profiles_can_be_set_in_config(tmp_path):
+    cfg = {"provider": {**CFG["provider"], "retry_profiles": {"app": {"tries": 3, "max_wait_seconds": 1}}}}
+    p = Provider(cfg, cache_dir=tmp_path, client=FakeClient(), sleep=lambda s: None, profile="app")
+    assert (p.max_tries, p.max_wait, p.timeout, p.allow_fallback) == (3, 1, 25.0, True)
+    with pytest.raises(ValueError):
+        p.use_profile("demo")
+
+
+def test_final_test_never_falls_back_even_without_the_flag(tmp_path, monkeypatch):
+    p = make(tmp_path, FakeClient(chat=failing_main()))  # an app-profile provider
+    monkeypatch.setattr(pipeline, "default_provider", lambda: p)
+    csv_path = tmp_path / "q.csv"
+    csv_path.write_text(
+        "id,question,type,language,expected_office,expected_action,expected_doc,expected_page,key_fact,notes,"
+        "router_scorable,v1_domain,turn2_question,turn1_expected_action\n"
+        "X01,is the library open on sunday,Edge,en,CAMPUS_SERVICES,not_found,,,,,no,,,\n", encoding="utf-8")
+    with pytest.raises(SystemExit, match="stopped at X01"):
+        final_test.main(["--questions", str(csv_path), "--quiet"])
+    assert p.profile == "eval" and p.fallbacks == [] and p.models_used == []
 
 
 def test_main_503_three_times_then_fallback_answers(tmp_path):

@@ -61,6 +61,9 @@ Labels:
 - E09 is a conflict row: two documents disagree and the expected document is the newest one (rule 1).
 - Practice rows D01 and D15 have the expected action `chitchat`; practice rows may leave office, document, page
   and key fact empty. D05 is a follow-up row (turn 1 = D04's question).
+- Practice rows D07 and D11 were relabelled from `handoff` to `answer` on 03/12/2026, after run
+  `m3_before_practice_20261203-171233` and before any C1 run: both ask whom to contact, which docs/POLICY.md and
+  P1 v2 treat as info, and both answers in that run were true. Practice set only; no EVAL label was changed.
 - Every row has `router_scorable` = no and no `v1_domain`.
 
 Pass rules:
@@ -77,3 +80,7 @@ are recorded in the run's `run_meta.json`. The right document is the score_p2 me
 
 Report runs of the Milestone 3 sets use one model only: `--no-fallback` makes the run stop on a provider error
 instead of answering with the fallback model.
+
+## Known label issues
+
+- Q16 part 2 (questions.csv, curfew): Standing Orders for Hostel (11/2017) p3 say "back inside the campus by 07:00PM on all days"; the newer Student Handbook 2019-20 (07/2019) p14 says students returning on an out-pass must arrive before 19:00 hours (April to September) and before 18:30 hours (October to March). Under the M3 newest-document rule the handbook would win, but the label keeps 07:00PM and every Milestone 2 number was scored with that label.

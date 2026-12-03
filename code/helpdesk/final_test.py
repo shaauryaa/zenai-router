@@ -33,8 +33,9 @@ Row-type metrics two_question_row, safety_row and followup_row are the Pass of t
 Milestone 3 sets (test-data/README.md, "Milestone 3 sets"): --right-doc E05,E09,E11 names the rows that pass only
 when the cited document is the expected one (score_p2 metric doc_cited; rules 1 and 3); with --right-doc, a row (or
 part) whose key fact appears word for word (fact_norm) in more than one knowledge-base file needs it too. Without
---right-doc nothing changes. --no-fallback turns the provider's fallback chat model off, so a provider error stops
-the run (nothing saved) and every number comes from the main model. Each output row records model_used.
+--right-doc nothing changes. Runs always use the provider's "eval" retry profile (long retries, never the fallback
+chat model), so a provider error stops the run (nothing saved) and every number comes from the main model;
+--no-fallback is accepted for old command lines. Each output row records model_used.
 """
 from __future__ import annotations
 
@@ -287,7 +288,7 @@ def main(argv: list[str] | None = None) -> None:
     ap.add_argument("--right-doc", help="comma-separated row ids that pass only with the expected document cited "
                                         "(M3 rules 1 and 3); also turns on the multi-file key fact check")
     ap.add_argument("--no-fallback", action="store_true",
-                    help="never answer with the fallback chat model: a provider error stops the run")
+                    help="kept for old command lines: runs always use the eval retry profile (no fallback model)")
     ap.add_argument("--name", help="run folder name prefix (default: fresh with --questions, else final)")
     ap.add_argument("--quiet", action="store_true",
                     help="print only the run folder, API calls and cache hits (no per-row results, no pass count)")
@@ -304,8 +305,9 @@ def main(argv: list[str] | None = None) -> None:
     else:
         rows = read_rows()
     provider = pipeline.default_provider()
-    if args.no_fallback:
-        provider.allow_fallback = False
+    if hasattr(provider, "use_profile"):
+        provider.use_profile("eval")  # long retries, never the fallback model: a provider error stops the run
+    provider.allow_fallback = False
     per_question = 3 * pipeline.FINAL.get("topics", 1)
     started = datetime.now()
     records, table = [], []
@@ -372,7 +374,8 @@ def main(argv: list[str] | None = None) -> None:
             "right_doc": None if right_doc is None else {
                 "named": sorted(right_doc),
                 "required_rows": [r["id"] for r in records if r["scores"].get("right_doc_required")]},
-            "no_fallback": args.no_fallback,
+            "no_fallback": not getattr(provider, "allow_fallback", False),
+            "retry_profile": getattr(provider, "profile", None),
             "models_used": sorted({m for r in records for m in (r.get("model_used") or "").split("+") if m}
                                   | {m for r in records for m in ((r.get("turn1") or {}).get("model_used") or "").split("+") if m}),
             "pass": {"k": n_pass, "n": len(records)}, "totals": totals, "git": git_info(),
