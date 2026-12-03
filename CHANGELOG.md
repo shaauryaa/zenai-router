@@ -65,6 +65,10 @@
   with roles and role mailboxes only. Measured in C3: 21/24, 13/18 (seen 34/42; M2 33/42), practice 12/15; known wrong
   answers Q09 and F15. `prompts/final/` holds P1 v3.2, P2 v2, P3 v2 with headers; the M2 copies moved to
   `prompts/final/m2/`. M3 summary table at the top of docs/iteration_log.md.
+- Evaluation set `test-data/m3_eval.csv` run once on the frozen pipeline (`m3_after_final_20261204-003852`, 28 API
+  calls, `--right-doc E05,E09,E11`, no fallback). Blind A/B scoring sheet tool `python -m helpdesk.blind_sheet` (0
+  calls): baseline `m3_before_baseline_20261203-170920` vs final, shuffled per row with a fixed seed, written to the
+  git-ignored review/m3_blind/ (sheet.html, scores.csv, key.csv). Scores to come from the team's blind scoring.
 - Fallback model: gemini-3-flash-preview answered a one-call test (25 s timeout) in 2.1 s and is now
   `fallback_chat_model`; gemini-3.8-flash was not called.
 
