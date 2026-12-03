@@ -4,6 +4,8 @@ Needs the `markdown` and `pypdf` packages and a local Chrome or Edge. No network
 Usage (from the repo root): python docs/report/render.py
 The HTML is a temporary build file and is deleted after printing. Checks after rendering: page count (cover + at most 6), and that each prompt block in the PDF's HTML has the same words, in
 the same order, as the template text in prompts/final/ (line breaks inside a sentence are joined for print).
+Page numbers: none on the cover; report pages carry "Page n of N" in the footer (N excludes the cover), checked
+after printing.
 """
 import html
 import pathlib
@@ -27,7 +29,10 @@ BROWSERS = [
 ]
 
 CSS = """
-@page { size: A4; margin: 1.8cm 2cm 1.8cm 2cm; }
+@page { size: A4; margin: 1.8cm 2cm 1.8cm 2cm;
+        @bottom-center { content: "Page " counter(page) " of __TOTAL__";
+                         font-family: Calibri, Carlito, 'Segoe UI', Arial, sans-serif; font-size: 9pt; color: #555; } }
+@page :first { counter-reset: page 0; @bottom-center { content: none; } }
 html { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 body { font-family: Calibri, Carlito, 'Segoe UI', Arial, sans-serif; font-size: 11pt; line-height: 1.25;
        color: #111; margin: 0; }
@@ -72,12 +77,24 @@ table.kr td.big { font-size: 15pt; font-weight: bold; color: #1f4f7a; white-spac
 """
 
 
-def build_html() -> str:
+def build_html(total: int) -> str:
+    """total: number of report pages after the cover, printed in the footer as "Page n of total"."""
     text = SRC.read_text(encoding="utf-8")
     body = markdown.markdown(text, extensions=["tables"], output_format="html5")
+    css = CSS.replace("__TOTAL__", str(total))
     return ("<!DOCTYPE html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">"
             "<title>ZEN AI: One Front Door for Campus Help (PE-B81-26)</title>"
-            f"<style>{CSS}</style></head><body>\n{body}\n</body></html>\n")
+            f"<style>{css}</style></head><body>\n{body}\n</body></html>\n")
+
+
+def print_pdf(browser: str, page: str) -> int:
+    """Print the HTML to PDF_OUT and return the PDF's page count."""
+    HTML_OUT.write_text(page, encoding="utf-8", newline="\n")
+    subprocess.run([browser, "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
+                    "--print-to-pdf-no-header", f"--print-to-pdf={PDF_OUT}", HTML_OUT.as_uri()],
+                   check=True, capture_output=True, timeout=120)
+    HTML_OUT.unlink()  # build file only; the Markdown source and the PDF are kept
+    return len(PdfReader(str(PDF_OUT)).pages)
 
 
 def check_prompts(page: str) -> None:
@@ -94,18 +111,20 @@ def check_prompts(page: str) -> None:
 
 
 def main() -> None:
-    page = build_html()
-    check_prompts(page)
-    HTML_OUT.write_text(page, encoding="utf-8", newline="\n")
     browser = next((b for b in BROWSERS if pathlib.Path(b).exists()), None)
     if browser is None:
         sys.exit("no Chrome or Edge found")
-    subprocess.run([browser, "--headless=new", "--disable-gpu", "--no-pdf-header-footer",
-                    "--print-to-pdf-no-header", f"--print-to-pdf={PDF_OUT}", HTML_OUT.as_uri()],
-                   check=True, capture_output=True, timeout=120)
-    HTML_OUT.unlink()  # build file only; the Markdown source and the PDF are kept
-    pages = len(PdfReader(str(PDF_OUT)).pages)
-    print(f"{PDF_OUT.relative_to(ROOT)}: {pages} pages (cover + {pages - 1})")
+    # The footer sits in the page margin, so the total does not change the layout. The first pass counts the
+    # pages; the second prints the real total. The cover has no number; report pages are numbered from 1.
+    pages = print_pdf(browser, build_html(0))
+    page = build_html(pages - 1)
+    check_prompts(page)
+    pages = print_pdf(browser, page)
+    footers = [re.findall(r"Page \d+ of \d+", p.extract_text() or "") for p in PdfReader(str(PDF_OUT)).pages]
+    expected = [[]] + [[f"Page {n} of {pages - 1}"] for n in range(1, pages)]
+    if footers != expected:
+        sys.exit(f"page numbers wrong: {footers}")
+    print(f"{PDF_OUT.relative_to(ROOT)}: {pages} pages (cover + {pages - 1}), footers Page 1..{pages - 1} of {pages - 1}")
 
 
 if __name__ == "__main__":

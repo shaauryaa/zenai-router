@@ -230,8 +230,8 @@ Reply in JSON only, in exactly this format:
 ## 4. Changes since M2
 
 In Milestone 3 we tested six prompt versions against bars written before each run and shipped one of them (router
-P1 v3.2) with one search change and one safety-card change. For example, P1 v3.3 fixed a wrong answer (F15) but
-lost a safety case (F26), so we rejected it: safety comes first.
+P1 v3.2) with one search change and one safety-card change. For example, the last round (P1 v3.3 + P2 v2.1) fixed a
+wrong answer (F15) but lost a safety case (F26), so we rejected it: safety comes first.
 <!-- All rows: docs/iteration_log.md, M3 summary table and sections C1, C1b, C2, C3, C3b; fallback model and usage
      counter: CHANGELOG.md 2026-12-03. Row IDs: Q = questions.csv, F = fresh check 2, D = m3_practice (tuning set). -->
 
