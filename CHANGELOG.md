@@ -52,6 +52,10 @@
   (`m3_c2_fresh2_20261203-202944`), practice 12/15 (`m3_c2_practice_20261203-203333`); 64 API calls (run_meta.json). Keep rule not
   met (rule 2: Q09 is a new wrong answer). Default pipeline (`pipeline.FINAL`, config `m3`) is now router P1 v3.2 +
   routed_fill8 + P2 v2 + P3 v2 (Part A passed); not yet run end to end.
+- C3: the default pipeline (config `m3`: P1 v3.2 + routed_fill8 + P2 v2 + P3 v2) run end to end: questions.csv 21/24
+  (`m3_c3_seen_20261203-204610`), fresh2 13/18 (`m3_c3_fresh2_20261203-204854`), practice 12/15
+  (`m3_c3_practice_20261203-205116`); 42 API calls. Keep rule not met: wrong answers on Q09 (a "yes" to a make-up exam)
+  and F15 (90 days instead of 45). Not frozen, no tag, m3_eval.csv not run (docs/iteration_log.md, C3).
 - Fallback model: gemini-3-flash-preview answered a one-call test (25 s timeout) in 2.1 s and is now
   `fallback_chat_model`; gemini-3.8-flash was not called.
 

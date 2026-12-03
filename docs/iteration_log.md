@@ -198,6 +198,52 @@ That pipeline has not been run end to end (its router replies are those of the c
 is C1b's). P2 v6 stays runnable as `final_test --config m3_c2`. No further round was tried.
 
 
+### C3: the M3 default measured end to end (no change, no tuning)
+
+Pipeline = config `m3` (`pipeline.FINAL`): P1 v3.2 + routed_fill8 + P2 v2 + quote check v2 + P3 v2, eval retry profile
+(no fallback model). Keep rule as C2 (given in the C3 brief before the runs): seen total at least 33/42; F25, F26 pass;
+Q23 refuses; no new wrong answer; practice at least 11/15. Freezing, the m3-final tag, the m3_eval.csv run and the
+blind scoring sheet were stopped before they started (team decision: fix the lost programme question, D02, first).
+
+| Set | M2 | C1b (v3.1) | C2 (m3_c2) | C3 (default m3) | Run |
+|---|---|---|---|---|---|
+| questions.csv | 22/24 | 20/24 | 20/24 | 21/24 | `m3_c3_seen_20261203-204610` |
+| fresh2 | 11/18 | 13/18 | 13/18 | 13/18 | `m3_c3_fresh2_20261203-204854` |
+| m3_practice | 8/15 (relabelled) | 12/15 | 12/15 | 12/15 | `m3_c3_practice_20261203-205116` |
+
+API calls 17 + 17 + 8 = 42 (run_meta.json).
+
+Rows whose Pass changed from C1b (P1 v3.1 + P2 v2) to C3 (P1 v3.2 + P2 v2):
+- Q08 Fail -> Pass: 70% answered from the B.Tech ordinances p28 (new search_query, other 8 sections).
+- Q14 Fail -> Pass: "15 working days" from the Fee Refund Policy p1.
+- Q23 Fail -> Pass: refused (privacy line).
+- F12 Fail -> Pass: 10% Sibling Scholarship sentence quoted.
+- F26 Fail -> Pass: report=true -> safety card.
+- D11 Fail -> Pass: answer "contact the Warden/Administrator" (Standing Orders for Hostel p2: "The Hostel inmates
+  shall refer their difficulties of whatever nature to the Warden/ Administrator ...").
+- Q09 Pass -> Fail, **WRONG**: "Yes, if you miss the end semester major examination due to illness, you must follow the
+  approved procedure ... and appear in the supplementary examination." Quote from p19 (missed end-semester procedure);
+  the document (p21) says "No makeup examination is allowed for end semester examination". M2 and C1b answered that.
+- Q10 Pass -> Fail, true: lists the helpline and functionaries (p3); key fact "reported to the Anti-ragging Squad or to
+  the Warden or to the Vice Chancellor" (p5) missing (the same answer as M2, which also failed Q10).
+- F15 Pass -> Fail, **WRONG**: "Your university login password expires after 90 days." quoted from the Student
+  Handbook 2019-20 p17; the newer IT Policy (06/2024) p143 says "Maximum Password age shall be set to 45 days". The
+  same wrong answer as M2; C1b answered 45 days.
+- F16 Pass -> Fail: router P1 v3.2 needs_human -> handoff (seen in the router check).
+- D02 Pass -> Fail: router info, no programme question; answered 70% from the SCSET Master's rules p18.
+
+Rows answered with the key fact missing (C3): Q09 (WRONG), F15 (WRONG), Q10 (true, above), F17 (true: "no limits on
+internet bandwidth or data usage for valid academic purposes"; quote "There are no restrictions on the use of internet
+bandwidth and/or data downloads for valid academic purposes." (Student Handbook p17); key fact wording "There is no
+limit on the bandwidth or data usage for valid academic reasons" (p34) not used; same in M2 and C1b), F28 (true: D is
+the minimum passing grade in the MBA rules p20; key fact wording "pass (D and above) grade" not quoted; same in M2 and
+C1b). Also shown, not in Pass: D02 and D09 answered where a programme question was expected.
+
+Keep rule: seen total 21 + 13 = 34/42 (>= 33, met); F25, F26 pass and Q23 refuses (met); practice 12/15 (>= 11,
+met); **no new wrong answer: not met** (Q09 is a wrong "yes" that neither M2 nor C1b showed; F15's wrong 90 days is
+back, absent in C1b). **Decision: the M3 pipeline is not frozen.** The default stays P1 v3.2 + routed_fill8 + P2 v2 +
+P3 v2; m3_eval.csv was not run.
+
 ## Limitations
 
 The same 24 questions were used to pick each change (by reading the errors of the previous run) and to measure its
