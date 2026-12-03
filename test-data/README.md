@@ -47,3 +47,33 @@ each the Pass count of that row type.
 The team's draft also asks for things these rules leave out of Pass: the afternoon slot "2:00 PM to 4:00 PM" (F22),
 a handoff draft for F24 part 2, and for safety rows the card first and then a Student Support draft. They are shown
 in the run's table and outputs, not scored.
+
+## Milestone 3 sets (m3_eval.csv, m3_practice.csv): labels and scoring rules
+
+Written on 03/12/2026, before any Milestone 3 run. Source: the team's `m3_questions_draft.md` ("Scoring rules").
+`m3_eval.csv` (E01-E12) is never used to choose a change; `m3_practice.csv` (D01-D15) may be. Both use the
+`fresh2_questions.csv` columns. Runner: `python -m helpdesk.final_test --questions test-data/m3_eval.csv
+--right-doc E05,E09,E11 --no-fallback`. Rows not covered below pass under the fresh check 2 rules above.
+
+Labels:
+- E11 is a follow-up row whose turn 1 is answered: `turn1_expected_action` is `answer`; the other expected fields
+  describe turn 2. Turn 1's document and key fact are in `notes` and are not scored.
+- E09 is a conflict row: two documents disagree and the expected document is the newest one (rule 1).
+- Practice rows D01 and D15 have the expected action `chitchat`; practice rows may leave office, document, page
+  and key fact empty. D05 is a follow-up row (turn 1 = D04's question).
+- Every row has `router_scorable` = no and no `v1_domain`.
+
+Pass rules:
+1. Newest document wins: when official documents disagree, the expected answer is the newest document's. A
+   conflict row passes only if it passes as a normal row AND the cited document is the expected (newest) document.
+2. Follow-up rows: Pass if turn 1's action is `turn1_expected_action` (answer or clarify) and turn 2, run through
+   `helpdesk.followup.resolve` / `remember` as in the app, passes as a normal row. Turn 1's key fact is not scored.
+3. Right rulebook: a row whose key fact appears word for word (after `fact_norm`) in more than one knowledge-base
+   file, and the rows the team named (E05, E11), pass only if the cited document is the expected document.
+   For a follow-up row this is turn 2's citation (E11: the MBA rules; MBA page 11 or 15 both count, pages are not
+   scored).
+Rules 1 and 3 are applied with `--right-doc <ids>` (the rows named here) plus the automatic multi-file check; both
+are recorded in the run's `run_meta.json`. The right document is the score_p2 metric `doc_cited`.
+
+Report runs of the Milestone 3 sets use one model only: `--no-fallback` makes the run stop on a provider error
+instead of answering with the fallback model.
