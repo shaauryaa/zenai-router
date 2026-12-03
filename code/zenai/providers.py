@@ -94,11 +94,22 @@ class RateLimiter:
         self.times.append(self.clock())
 
 
-class DailyUsage:
-    """Successful network requests per quota day, persisted so separate runs share one budget."""
+def key_id(key: str | None) -> str | None:
+    """A short, non-reversible id for an API key (first 12 hex digits of its sha256), so each key's daily usage is
+    counted on its own without the key itself ever being stored. None when there is no key."""
+    return hashlib.sha256(key.encode("utf-8")).hexdigest()[:12] if key else None
 
-    def __init__(self, path: Path):
+
+class DailyUsage:
+    """Successful network requests per quota day, persisted so separate runs share one budget.
+
+    Free-tier quotas belong to the Google project behind a key, so the count is kept per key: with key_id set,
+    count() and the daily cap read {"keys": {key_id: {day: {kind: n}}}}. Every request also adds to the all-keys
+    total {day: {kind: n}} (the file's original format, which is what count() reads without a key_id)."""
+
+    def __init__(self, path: Path, key_id: str | None = None):
         self.path = path
+        self.key_id = key_id
 
     def _load(self) -> dict:
         try:
@@ -111,12 +122,18 @@ class DailyUsage:
         return datetime.now(QUOTA_TZ).date().isoformat()
 
     def count(self, kind: str) -> int:
-        return self._load().get(self.today(), {}).get(kind, 0)
+        data = self._load()
+        if self.key_id:
+            return data.get("keys", {}).get(self.key_id, {}).get(self.today(), {}).get(kind, 0)
+        return data.get(self.today(), {}).get(kind, 0)
 
     def add(self, kind: str) -> None:
         data = self._load()
         day = data.setdefault(self.today(), {})
         day[kind] = day.get(kind, 0) + 1
+        if self.key_id:
+            mine = data.setdefault("keys", {}).setdefault(self.key_id, {}).setdefault(self.today(), {})
+            mine[kind] = mine.get(kind, 0) + 1
         self.path.parent.mkdir(parents=True, exist_ok=True)
         self.path.write_text(json.dumps(data, indent=1), encoding="utf-8")
 
@@ -186,7 +203,8 @@ class Provider:
         if allow_fallback is not None:
             self.allow_fallback = allow_fallback
         self.cache_dir = Path(cache_dir) if cache_dir else CACHE
-        self.usage = DailyUsage(self.cache_dir / "usage.json")
+        self.usage = DailyUsage(self.cache_dir / "usage.json",
+                                key_id(os.environ.get(p["api_key_env"])) if client is None else None)
 
         # Downgraded at runtime if the endpoint rejects them; the state is reported by metadata().
         self.json_mode = True
