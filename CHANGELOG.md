@@ -2,6 +2,10 @@
 
 ## 2026-12-04 (Milestone 3 evaluation and report)
 
+- Final report text and structure: Sections 1-6 rewritten in the final wording, faculty on the cover, prompt
+  sheet as Steps 1-3 with a purpose each, changes table trimmed (rejected versions in one row), per-question
+  "Avg /10" columns, an Average row and a per-criterion bar chart in Section 5; still cover + 6 pages. Slides PDF
+  added at `docs/slides/PE-B81-26_B81-93_slides.pdf` and linked from the README.
 - Blind scores for the 12-question evaluation set filled in by a team member (`review/m3_blind/scores.csv`), then the
   A/B key was revealed (the key file stays out of git). Results in `docs/m3_evaluation.md`: Final 8.3 vs M1 baseline
   6.6 out of 10, 9 wins, 1 tie, 2 losses; Source 5.2 -> 7.9. Automatic label check: M2 7/12, Final 7/12.

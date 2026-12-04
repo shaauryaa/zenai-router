@@ -20,6 +20,7 @@ The biggest gain is in Source: **5.2 -> 7.9**. Per-question scores, the method a
 
 - Report: [docs/report/PE-B81-26_B81-93.pdf](docs/report/PE-B81-26_B81-93.pdf) (source
   [docs/report/m3_report.md](docs/report/m3_report.md), rendered with `python docs/report/render.py`)
+- Slides (PDF): [docs/slides/PE-B81-26_B81-93_slides.pdf](docs/slides/PE-B81-26_B81-93_slides.pdf)
 - Final prompts: [prompts/final/](prompts/final/) (P1 router v3.2, P2 grounded answer v2, P3 handoff v2)
 - Iteration log: [docs/iteration_log.md](docs/iteration_log.md) (M3 summary table at the top)
 - Evaluation: [docs/m3_evaluation.md](docs/m3_evaluation.md) (blind A/B scores, M1 baseline vs final)
@@ -48,8 +49,8 @@ identical to main).
 
 ### Known limitations
 
-Short list; each with its fix in report Section 6 ([docs/report/m3_report.md](docs/report/m3_report.md), "6. Known
-limitations and next fixes").
+Short list; each with its fix in report Section 6 ([docs/report/m3_report.md](docs/report/m3_report.md),
+"6. Limitations").
 
 - **E09, conflicting documents:** followed the 2019 handbook over the 2024 Discipline Rules p7 (same cause as F15).
 - **E06, programme not asked:** applied one programme's honours rule to everyone, with an unsupported "7".
@@ -82,7 +83,7 @@ limitations and next fixes").
 Milestone 2 documents: [docs/M2_PE-B81-26_ZENAIHelpdesk.pdf](docs/M2_PE-B81-26_ZENAIHelpdesk.pdf) and the Business
 Model Canvas [docs/codingwoofs_BMC.pdf](docs/codingwoofs_BMC.pdf).
 
-**Team:** codingwoofs (Team ID PE-B81-26). SCSE4041 Prompt Engineering, problem C1, batch B81-93, faculty: Indrajeet Gupta.
+**Team:** codingwoofs (Team ID PE-B81-26). SCSE4041 Prompt Engineering, problem C1, batch B81-93, faculty: Dr. Indrajeet Gupta.
 
 | Member | Enrollment no. | Main task |
 |---|---|---|

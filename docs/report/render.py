@@ -41,7 +41,7 @@ h2 { font-size: 12pt; margin: 9pt 0 3pt; padding-bottom: 1pt; border-bottom: 1px
      break-after: avoid; page-break-after: avoid; }
 h3 { font-size: 12pt; margin: 0 0 4pt; }
 p { margin: 3pt 0; }
-ol { margin: 3pt 0; padding-left: 16pt; }
+ol, ul { margin: 3pt 0; padding-left: 16pt; }
 li { margin: 0 0 2pt; }
 code { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 9pt; }
 table { border-collapse: collapse; width: 100%; margin: 4pt 0; }
@@ -54,9 +54,11 @@ table.data th { background: #e8eef4; }
 table.ps { margin: 6pt 0 0; }
 table.ps th { width: 2.3cm; background: #e8eef4; }
 table.ps td { font-size: 9.5pt; }
-table.ev td:nth-child(4), table.ev td:nth-child(5), table.ev td:nth-child(6) { white-space: nowrap; }
+table.ev td:nth-child(4), table.ev td:nth-child(5), table.ev td:nth-child(6), table.ev td:nth-child(7),
+table.ev td:nth-child(8) { white-space: nowrap; }
+table.ev tr.avg td { background: #eef4f4; white-space: nowrap; }
 table.ch { table-layout: fixed; }
-table.ev, table.ch { break-before: page; page-break-before: always; }
+p.caption + table.ev { break-before: avoid; page-break-before: avoid; }
 pre.prompt { font-family: Consolas, 'DejaVu Sans Mono', monospace; font-size: 9pt; line-height: 1.1;
        white-space: pre-wrap; word-wrap: break-word; background: #f6f6f6; border: 1px solid #ccc;
        padding: 2pt 4pt; margin: 0 0 3pt; }
@@ -74,6 +76,10 @@ table.kr td.big { font-size: 15pt; font-weight: bold; color: #1f4f7a; white-spac
 .caption { font-size: 9.5pt; color: #444; margin: 0 0 3pt; }
 .two { display: flex; gap: 8pt; align-items: flex-start; break-inside: avoid; page-break-inside: avoid; }
 .two table { width: auto; flex: 1; }
+p.step { margin: 6pt 0 2pt; break-after: avoid; page-break-after: avoid; }
+.chart { width: 11cm; margin: 4pt auto 0; break-inside: avoid; page-break-inside: avoid; }
+.chart svg { width: 100%; height: auto; display: block; }
+.chart .caption { text-align: center; }
 """
 
 
