@@ -277,8 +277,6 @@ The two answers were shuffled into A and B and each question was scored blind by
 criteria from 0 to 10 (Correct, Source, Behaviour – right action: answer, ask, refuse or draft). The A/B key was
 only opened after all scores were counted.
 
-<p class="caption"><b>Criteria:</b> Correct, Source, Behaviour (right action: answer, ask, refuse or draft), each 0-10, scored blind.</p>
-
 <table class="data ev">
 <tr><th>ID</th><th>Question (short)</th><th>Type</th><th>Baseline C/S/B</th><th>Avg /10</th><th>Final C/S/B</th><th>Avg /10</th><th>Winner</th><th>Note</th></tr>
 <tr><td>E01</td><td>Father retired Army officer: any scholarship?</td><td>normal</td><td>5/5/10</td><td>6.7</td><td>10/5/10</td><td>8.3</td><td>Final</td><td>Baseline omits the 5%</td></tr>

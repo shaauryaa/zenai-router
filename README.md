@@ -83,7 +83,7 @@ Short list; each with its fix in report Section 6 ([docs/report/m3_report.md](do
 Milestone 2 documents: [docs/M2_PE-B81-26_ZENAIHelpdesk.pdf](docs/M2_PE-B81-26_ZENAIHelpdesk.pdf) and the Business
 Model Canvas [docs/codingwoofs_BMC.pdf](docs/codingwoofs_BMC.pdf).
 
-**Team:** codingwoofs (Team ID PE-B81-26). SCSE4041 Prompt Engineering, problem C1, batch B81-93, faculty: Indrajeet Gupta.
+**Team:** codingwoofs (Team ID PE-B81-26). SCSE4041 Prompt Engineering, problem C1, batch B81-93, faculty: Dr. Indrajeet Gupta.
 
 | Member | Enrollment no. | Main task |
 |---|---|---|
