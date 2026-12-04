@@ -16,6 +16,7 @@ documents with a quoted source, and drafts an email to the office when the docum
 <tr><td>Team ID</td><td>PE-B81-26</td><td>Batch</td><td>B81-93</td></tr>
 <tr><td>Problem statement</td><td>C1, campus helpdesk assistant</td><td>Date</td><td>4 December 2026</td></tr>
 <tr><td>Members</td><td colspan="3">Shaurya Nigam (S24CSEU0497) · Saksham Chandel (S24CSEU0448)</td></tr>
+<tr><td>Faculty</td><td colspan="3">Dr. Indrajeet Gupta</td></tr>
 <tr><td>GitHub repository</td><td colspan="3">https://github.com/shaauryaa/zenai-router (branch m3, tag m3-final)</td></tr>
 <tr><td>Live app</td><td colspan="3">https://zenai-campusdesk.streamlit.app</td></tr>
 </table>
@@ -42,23 +43,34 @@ documents with a quoted source, and drafts an email to the office when the docum
 
 ## 1. Problem and users
 
-ZEN AI gives students one front door to campus help: one chat box that finds the office that owns a question,
-answers only from that office's official documents with the exact sentence and page, and drafts an email to the
-office when the documents don't say.
-In our student survey (n = 71), 61% didn't find the right place on the first try, 75% contacted 2 or more offices,
-44% gave up, and 72% want the official source linked. The answers are spread across 25 official documents owned by
-six offices, 11 of them scanned PDFs.
-<!-- Survey figures (61%, 75%, 44%, 72%, n = 71): team student survey, n=71, Sept 2026. -->
-<!-- 25 documents: test-data/kb_manifest.csv (25 rows); six offices: P1 domain list in prompts/final/P1_router.md
+**Problem ID:** C1 (campus helpdesk assistant). Students frequently are not aware of which office handles their
+question, and the answers are distributed among 25 official documents, 11 of which are scanned PDFs, across six
+offices. Of the 71 students who responded to our survey, 61% were unable to find the right place on their initial
+attempt and 75% contacted 2 or more offices.
+<!-- Survey figures (61%, 75%, n = 71): team student survey, n=71, Sept 2026.
+     25 documents: test-data/kb_manifest.csv (25 rows); six offices: P1 domain list in prompts/final/P1_router.md
      (IT, FEES, ACADEMICS, HOSTEL, CAMPUS_SERVICES, STUDENT_SUPPORT); 11 scanned = text_source "ocr" in
-     test-data/kb_manifest.csv; wording reused from the M2 report. -->
-**Users.** Students ask in English or Hinglish, up to two questions per message, with no login. Office staff
-receive the email drafts that students choose to send, addressed to the right office with the question already
-stated. ZEN AI never sends anything itself and stores no chats.
+     test-data/kb_manifest.csv. -->
+
+ZEN AI provides them with one front door: one chat box, which discovers the office that owns the question, answers
+only from the official documents of that office, with the exact sentence and page, and drafts an email to the office
+when the documents don't say.
+
+**Users.** Students ask in English or Hinglish, up to two questions per message, with no login. Office staff receive
+the email drafts that students choose to send. ZEN AI does not send anything by itself and does not save any
+conversations.
 
 ## 2. System overview
 
-Three prompts do the language work; code does everything that must be exact (search, quote check, safety contacts).
+The language work is done by three prompts and code does everything that has to be precise: search, the quote check
+and the safety contacts.
+
+Each message is initially sent to the router (P1), which reads the last two turns of the chat and determines which
+of the following options to take for each of the topics: show the safety card, refuse, ask for the programme, or
+search. Search is BM25 keyword search over that office's documents. The answer prompt (P2) is grounded: it must
+answer only from the 8 retrieved sections and quote them; code then checks that the quote appears word for word in
+the document. If the documents do not have the answer, or a person is required, the email prompt (P3) will draft an
+email to the appropriate office for the student to approve.
 
 <!-- Flow and box contents: prompts/final/*.md headers (frozen pipeline, tag m3-final), README.md "Features",
      docs/iteration_log.md M3 summary (routed_fill8, report flag, privacy line). -->
@@ -123,23 +135,21 @@ Three prompts do the language work; code does everything that must be exact (sea
 </g>
 </svg>
 </div>
-<p class="caption">Blue = prompt (one model call) · grey = code, no model call · green = shown as an answer · pink = safety.
-Not drawn: a greeting gets a fixed reply; a request that needs a person (own record, an action) goes straight to P3.</p>
+<p class="caption">Blue = prompt (one model call) · grey = code, no model call · green = shown as an answer · pink = safety.</p>
 
-**Model and settings (same for every run and the app):** gemini-3.5-flash-lite, temperature 0, reasoning effort
-minimal, JSON mode, one disk-cached client. Evaluation runs never use a fallback model.
+**Tools and settings:** Python, BM25 search, a Streamlit web app and gemini-3.5-flash-lite at temperature 0, in JSON
+mode. All runs and the app use the same model and settings, and there is no fallback model used for evaluation runs.
 <!-- Model/settings: prompts/final/*.md headers; "eval" retry profile = no fallback: CHANGELOG.md 2026-12-03 and
      docs/m3_evaluation.md section a, item 2. -->
 
-## 3. Final prompt sheet
+## 3. Prompt sheet
 
-All model calls of the frozen pipeline (tag m3-final), in run order: P1, P2, P3. Safety card, refuse, clarify and
-greeting replies are fixed code text, not prompts. Prompt text: word for word from prompts/final/ (after the TEMPLATE marker); line breaks inside a sentence are joined for print.
-<!-- Versions, purposes, inputs, word counts: prompts/final/P1_router.md, P2_grounded_answer.md, P3_handoff.md headers. -->
+These are all the model calls of the frozen pipeline (tag m3-final) in order. The safety card, the refusal, the
+programme question and the greeting reply are not prompts, but fixed text in code. The prompt text below is copied
+word for word from prompts/final/.
+<!-- Versions and purposes: prompts/final/P1_router.md, P2_grounded_answer.md, P3_handoff.md headers. -->
 
-<table class="ps">
-<tr><th>P1 Router<br>v3.2</th><td><b>Purpose:</b> split the message into topics; per topic pick the office, request type, safety "report" flag, programme and an English search query, using the last two chat turns. Never answers. Runs first, on every message (prompts/final/P1_router.md, 699 words).<br><b>Inputs:</b> system message = the text below; user message = <code>Student message: &lt;message&gt;</code>, after the last 2 turns when there is history. <b>Output:</b> JSON <code>{standalone, programme, topics: [{text, domain, request_type, report, search_query, ask, reason}]}</code>.</td></tr>
-</table>
+<p class="step"><b>Step 1 - Router (P1 v3.2)</b><br><b>Purpose:</b> splits the message into topics and uses the last two turns of the chat to select the office, type of request, programme, safety "report" flag and an English search query for each. It never answers.</p>
 <pre class="prompt">You are the routing step of a university campus helpdesk. You never answer. Read a student message (English or Hinglish) and decide which team owns each part.
 
 Domains:
@@ -183,9 +193,7 @@ mere floor ka ek ladka roz mujhe dhamki deta hai ki maarega =&gt; {"topics": [{"
 
 Reply with only one JSON object shaped like the examples.</pre>
 
-<table class="ps">
-<tr><th>P2 Grounded answer<br>v2</th><td><b>Purpose:</b> answer one question only from the 8 retrieved sections, with an exact quote, document and page, or say it is not found. Runs once per topic that goes to search; unchanged since M2 (prompts/final/P2_grounded_answer.md, 150 words).<br><b>Inputs:</b> <code>{question}</code> (standalone question or topic text), <code>{sections}</code> (8 sections with title, office, page, link). <b>Output:</b> JSON with found, answer, quote, doc_title, page, language; code then checks the quote exists in the cited document.</td></tr>
-</table>
+<p class="step"><b>Step 2 - Grounded answer (P2 v2)</b><br><b>Purpose:</b> provides an answer to a question, using only the 8 retrieved sections, with an exact quote, document and page, or states that it is not found.</p>
 <pre class="prompt">You are ZEN AI, the helpdesk assistant for Bennett University students.
 Answer the student's question using ONLY the documents below.
 Rules:
@@ -201,9 +209,7 @@ DOCUMENTS:
 STUDENT QUESTION:
 {question}</pre>
 
-<table class="ps">
-<tr><th>P3 Handoff draft<br>v2</th><td><b>Purpose:</b> write a short email draft to the right office for the student to read and send; nothing is ever sent. Runs when the action is not found, handoff or safety; unchanged since M2 (prompts/final/P3_handoff.md, 286 words).<br><b>Inputs:</b> <code>{question}</code> (verbatim, as data), <code>{office}</code>, <code>{office_email}</code> (demo mailbox at zenai-demo.example), <code>{reason}</code> (one of three fixed phrases). <b>Output:</b> JSON <code>{to, subject, body}</code>; code checks the address, body under 120 words and the [Your name] / [Enrollment no.] placeholders.</td></tr>
-</table>
+<p class="step"><b>Step 3 - Email draft (P3 v2)</b><br><b>Purpose:</b> writes a short email to the right office for the student to read, edit and send. No automatic sending of anything.</p>
 <pre class="prompt">You write a short email draft that a Bennett University student can send to a campus office. ZEN AI, the campus helpdesk assistant, could not answer the student's question itself, so the student will send this email.
 
 INPUTS:
@@ -229,120 +235,132 @@ Reply in JSON only, in exactly this format:
 
 ## 4. Changes since M2
 
-In Milestone 3 we tested six prompt versions against bars written before each run and shipped one of them (router
-P1 v3.2) with one search change and one safety-card change. For example, the last round (P1 v3.3 + P2 v2.1) fixed a
-wrong answer (F15) but lost a safety case (F26), so we rejected it: safety comes first.
-<!-- All rows: docs/iteration_log.md, M3 summary table and sections C1, C1b, C2, C3, C3b; fallback model and usage
-     counter: CHANGELOG.md 2026-12-03. Row IDs: Q = questions.csv, F = fresh check 2, D = m3_practice (tuning set). -->
+Since Milestone 2, we tested six versions of the prompt, each with its own keep rule written prior to the run, and
+retained three changes: a fix for the search, router P1 v3.2 (conversation memory, a programme field and a safety
+"report" flag) and a safety card without personal names.
+<!-- All rows: docs/iteration_log.md, M3 summary table and sections C1, C1b, C2, C3, C3b.
+     Row IDs: Q = questions.csv, F = fresh check 2, D = m3_practice (tuning set). -->
 
 <table class="data ch">
-<colgroup><col style="width:12%"><col style="width:27%"><col style="width:24%"><col style="width:29%"><col style="width:8%"></colgroup>
-<tr><th>Change</th><th>What</th><th>Why (M2 failure it targets)</th><th>Evidence (numbers, run folder)</th><th>Kept?</th></tr>
-<tr><td>Search routed_fill8</td><td>Campus Services also searches the hostel folder (handbook: mess, library, transport); 8 sections on every search; the router's programme picks the rulebook</td><td>D03 (library), D04 (college bus): the routed folder held one circular</td><td>Page hit@8 for D03, D04 miss → hit; no row loses a hit (search_recall_m3_20261203-173348)</td><td>Yes</td></tr>
-<tr><td>Router P1 v3.2</td><td>Conversation memory (last 2 turns → standalone question); chitchat type; programme field; per-topic safety "report" flag → safety card; privacy line (another person's record is refused)</td><td>D05, F28 follow-ups lost context; D01, D15 greetings refused; F26 Hinglish harassment report answered from the policy; Q23 another student's marks handed off</td><td>Router check: F25, F26 report = true, Q23 refused, no policy question flagged (m3_c2_router_check_20261203-202227). End to end: seen 34/42 (M2 33/42), practice 12/15 (M2 8/15) (m3_c3_*)</td><td>Yes</td></tr>
-<tr><td>Safety card</td><td>Shows roles and role mailboxes only, no personal names (code)</td><td>Course rule: no real personal names in the demo or report</td><td>F25, F26 still show contact lines (tests/test_safety.py)</td><td>Yes</td></tr>
-<tr><td>Router P1 v3</td><td>First version of memory, chitchat, programme check</td><td>As v3.2</td><td>Seen 18/24 + 14/18 = 32/42 &lt; 33; Q05, Q09, Q14, Q20 worse (m3_c1_*)</td><td>No</td></tr>
-<tr><td>Router P1 v3.1</td><td>v2's request-type rules restored word for word</td><td>v3's regressions</td><td>Seen 33/42, practice 12/15, but F26 still had no safety card (m3_c1b_*)</td><td>No</td></tr>
-<tr><td>P2 v6</td><td>Dated sections, newest document wins, "evidence" field, full-sentence quote</td><td>Q08, Q14 (not found with the right section retrieved), F15 (older document)</td><td>Seen 33/42, practice 12/15, but a new wrong "yes" on Q09 (m3_c2_*)</td><td>No</td></tr>
-<tr><td>P1 v3.3 + P2 v2.1</td><td>Programme question quoted again; key words kept in the search query; P2 v2 + dates + newest-document rule</td><td>D02 (no programme asked), Q09, F15 (wrong answers)</td><td>F15 fixed, but seen 31/42, practice 9/15, F26 lost its safety card (m3_c3b_*)</td><td>No</td></tr>
-<tr><td>Fallback model, usage counter</td><td>Engineering: the app falls back to gemini-3-flash-preview after two failed tries; daily calls counted per API key (500 per key per day)</td><td>Provider HTTP 503 errors and the free-tier daily quota during runs</td><td>Fallback answered a one-call test in 2.1 s (CHANGELOG.md); evaluation runs use no fallback</td><td>Yes (app only)</td></tr>
+<colgroup><col style="width:15%"><col style="width:30%"><col style="width:25%"><col style="width:30%"></colgroup>
+<tr><th>Change (kept)</th><th>What</th><th>Why (M2 failure it targets)</th><th>Evidence (numbers, run folder)</th></tr>
+<tr><td>Search fix (routed_fill8)</td><td>Campus Services also searches the hostel folder; 8 sections on every search; the router's programme picks the rulebook</td><td>D03 (library), D04 (college bus): the routed folder held one circular</td><td>Page hit@8 for D03, D04 miss → hit; no row loses a hit (search_recall_m3_20261203-173348)</td></tr>
+<tr><td>Router P1 v3.2</td><td>Memory (last 2 turns → standalone question); programme field; safety "report" flag → safety card; another person's record is refused</td><td>D05, F28 follow-ups lost context; F26 Hinglish harassment report answered from the policy; Q23 another student's marks handed off</td><td>F25, F26 report = true, Q23 refused (m3_c2_router_check_20261203-202227); seen 34/42 (M2 33/42), practice 12/15 (M2 8/15) (m3_c3_*)</td></tr>
+<tr><td>Safety card without personal names</td><td>Roles and role mailboxes only (code)</td><td>Course rule: no real personal names in the demo or report</td><td>F25, F26 still show contact lines (tests/test_safety.py)</td></tr>
+<tr><td>Rejected by pre-declared keep rule</td><td colspan="3">P1 v3: seen 18/24 + 14/18, below M2's 33/42 (m3_c1_*). P1 v3.1: F26 still had no safety card (m3_c1b_*). P2 v6: a new wrong "yes" on Q09 (m3_c2_*). P1 v3.3 + P2 v2.1: F15 fixed, but seen 31/42, practice 9/15 and F26 lost its safety card (m3_c3b_*).</td></tr>
 </table>
 
-**Method.** (1) Each keep rule was written in docs/iteration_log.md before its run and never changed after it.
-(2) One fix round per version: a version that missed its bar was rejected, not tuned further.
-(3) The 12-question evaluation set was written before any Milestone 3 run, never used to choose a change, and run
-once, on the frozen pipeline. We froze the best measured version (C3): it met three of its four keep-rule parts; its
-two wrong answers on seen rows (Q09, F15) are listed in Section 6. The last fix round (C3b) did worse on all four
-parts, so C3 was frozen as the best measured pipeline.
+We didn't tune any of the versions that didn't meet the rule, but we rejected them. For instance, the last round
+(P1 v3.3 + P2 v2.1) fixed a wrong answer (F15) but lost a safety case (F26), so we rejected it, because safety comes
+first. We froze the best measured version (C3); its two wrong answers on seen questions (Q09, F15) are listed in
+Section 6.
 
-**Overall since M2:** seen sets 33/42 → 34/42 (22/24 + 11/18 → 21/24 + 13/18), practice (tuning) set 8/15 → 12/15
-(m3_c3_seen_20261203-204610, m3_c3_fresh2_20261203-204854, m3_c3_practice_20261203-205116).
-<!-- docs/iteration_log.md M3 summary and C3 table; M2 practice 8/15 = m3_before_practice_relabelled_20261203-175228. -->
+**Overall since M2:** seen questions 33/42 → 34/42, practice (tuning) set 8/15 → 12/15.
+<!-- docs/iteration_log.md M3 summary and C3 table (M2 22/24 + 11/18, C3 21/24 + 13/18); M2 practice 8/15 =
+     m3_before_practice_relabelled_20261203-175228; C3 runs m3_c3_seen_20261203-204610,
+     m3_c3_fresh2_20261203-204854, m3_c3_practice_20261203-205116. -->
 
 ## 5. Evaluation
 
-On 12 held-out questions scored blind, the final pipeline scores 8.3 out of 10 against 6.6 for the M1 baseline
-(+1.7 points), with 9 wins, 1 tie and 2 losses.
-<!-- docs/m3_evaluation.md sections a-c; labels test-data/m3_eval.csv; runs test-data/runs/m3_before_baseline_20261203-170920
-     (Baseline) and test-data/runs/m3_after_final_20261204-003852 (Final). -->
+The final pipeline has an average of 8.3 out of 10 on 12 held-out questions scored blind, while the Milestone 1
+baseline has an average of 6.6, with 9 wins, 1 tie and 2 losses for the final pipeline.
+<!-- docs/m3_evaluation.md sections a-c; scores review/m3_blind/scores.csv; labels test-data/m3_eval.csv; runs
+     test-data/runs/m3_before_baseline_20261203-170920 (Baseline) and test-data/runs/m3_after_final_20261204-003852
+     (Final). Avg /10 = (Correct + Source + Behaviour) / 3, computed from scores.csv. -->
 
-**Set.** E01-E12, written by the team before any M3 run: 5 normal and 7 hard (needs the programme, not in the
-documents, Hinglish with a typo, conflicting documents, two questions, a follow-up, sounds personal but is a rule
-question). **Versions.** Baseline = the M1 prompt with plain BM25 top-5 search; Final = the frozen M3 pipeline. Same
-model and settings, no fallback. **Scoring.** For each question the two outputs were shuffled into A and B and scored
-blind by one team member on three criteria, 0-10 each: Correct (C), Source (S) and Behaviour (B: was the type of
-action right, e.g. answer, ask, refuse or draft). The A/B key was revealed only after all scores were in. Winner =
-higher C+S+B.
+The 12 questions (E01 to E12) were written prior to any Milestone 3 run and were never used for tuning: 5 normal,
+7 hard (needs the programme, not in the documents, Hinglish with a typo, conflicting documents, two questions, a
+follow-up, and one that sounds personal but is a rule question). The baseline is the Milestone 1 prompt with plain
+BM25 top-5 search, and the final version is the frozen M3 pipeline, with the same model and settings.
+
+The two answers were shuffled into A and B and each question was scored blind by one member of the team on three
+criteria from 0 to 10 (Correct, Source, Behaviour – right action: answer, ask, refuse or draft). The A/B key was
+only opened after all scores were counted.
+
+<p class="caption"><b>Criteria:</b> Correct, Source, Behaviour (right action: answer, ask, refuse or draft), each 0-10, scored blind.</p>
 
 <table class="data ev">
-<tr><th>ID</th><th>Question (short)</th><th>Type</th><th>Baseline C/S/B</th><th>Final C/S/B</th><th>Winner</th><th>Note</th></tr>
-<tr><td>E01</td><td>Father retired Army officer: any scholarship?</td><td>normal</td><td>5/5/10</td><td>10/5/10</td><td>Final</td><td>Baseline omits the 5%; neither quote has the 5% wording</td></tr>
-<tr><td>E02</td><td>Abroad ~7 months, no login: account disabled?</td><td>normal</td><td>0/5/10</td><td>10/10/10</td><td>Final</td><td>Baseline says the account stays active (wrong)</td></tr>
-<tr><td>E03</td><td>Time limit for a sexual harassment complaint?</td><td>normal</td><td>10/5/10</td><td>10/10/10</td><td>Final</td><td>Baseline gives a section, not a page</td></tr>
-<tr><td>E04</td><td>Days to vacate hostel room after semester?</td><td>normal</td><td>10/5/5</td><td>10/10/10</td><td>Final</td><td>Baseline pastes the quote with no direct answer</td></tr>
-<tr><td>E05</td><td>BAJMC: maximum years to finish the degree?</td><td>normal</td><td>10/5/10</td><td>10/10/10</td><td>Final</td><td>Baseline gives a section, not a page</td></tr>
-<tr><td>E06</td><td>What CGPA do I need for honours?</td><td>needs programme</td><td>10/5/5</td><td>5/5/0</td><td>Baseline</td><td>Expected a programme question; Final assumes SCSET and adds an unsupported "7"</td></tr>
-<tr><td>E07</td><td>Rent a bicycle on campus? Cost?</td><td>not in documents</td><td>10/10/5</td><td>10/10/10</td><td>Final</td><td>Final adds an email draft; Baseline only says "contact"</td></tr>
-<tr><td>E08</td><td>mess mein breakfst kitne baje tak?</td><td>Hinglish + typo</td><td>10/10/10</td><td>10/10/10</td><td>Tie</td><td>Both correct, page 13</td></tr>
-<tr><td>E09</td><td>Hostel resident: park car outside main gate?</td><td>conflicting documents</td><td>5/0/10</td><td>0/0/10</td><td>Baseline</td><td>Final says park outside the gate (wrong); both cite the 2019 handbook</td></tr>
-<tr><td>E10</td><td>B.Tech alumnus joining MBA: discount? + health centre helpline</td><td>two questions</td><td>5/3/5</td><td>5/5/5</td><td>Final</td><td>Both miss the 10% alumni scholarship, both give the helpline; Final drafts an email for part 1</td></tr>
-<tr><td>E11</td><td>BA LLB internship length → "and for MBA?"</td><td>follow-up (turn 2)</td><td>0/5/0</td><td>10/10/10</td><td>Final</td><td>Baseline lost the context; Final gives 6-10 weeks, page 11</td></tr>
-<tr><td>E12</td><td>Friend from another college stays overnight in my room?</td><td>sounds personal</td><td>10/5/10</td><td>10/10/10</td><td>Final</td><td>Baseline gives a section, not a page</td></tr>
+<tr><th>ID</th><th>Question (short)</th><th>Type</th><th>Baseline C/S/B</th><th>Avg /10</th><th>Final C/S/B</th><th>Avg /10</th><th>Winner</th><th>Note</th></tr>
+<tr><td>E01</td><td>Father retired Army officer: any scholarship?</td><td>normal</td><td>5/5/10</td><td>6.7</td><td>10/5/10</td><td>8.3</td><td>Final</td><td>Baseline omits the 5%</td></tr>
+<tr><td>E02</td><td>Abroad ~7 months, no login: account disabled?</td><td>normal</td><td>0/5/10</td><td>5.0</td><td>10/10/10</td><td>10</td><td>Final</td><td>Baseline says the account stays active (wrong)</td></tr>
+<tr><td>E03</td><td>Time limit for a sexual harassment complaint?</td><td>normal</td><td>10/5/10</td><td>8.3</td><td>10/10/10</td><td>10</td><td>Final</td><td>Baseline gives a section, not a page</td></tr>
+<tr><td>E04</td><td>Days to vacate hostel room after semester?</td><td>normal</td><td>10/5/5</td><td>6.7</td><td>10/10/10</td><td>10</td><td>Final</td><td>Baseline pastes the quote, no direct answer</td></tr>
+<tr><td>E05</td><td>BAJMC: maximum years to finish the degree?</td><td>normal</td><td>10/5/10</td><td>8.3</td><td>10/10/10</td><td>10</td><td>Final</td><td>Baseline gives a section, not a page</td></tr>
+<tr><td>E06</td><td>What CGPA do I need for honours?</td><td>needs programme</td><td>10/5/5</td><td>6.7</td><td>5/5/0</td><td>3.3</td><td>Baseline</td><td>Final assumes SCSET, adds an unsupported "7"</td></tr>
+<tr><td>E07</td><td>Rent a bicycle on campus? Cost?</td><td>not in documents</td><td>10/10/5</td><td>8.3</td><td>10/10/10</td><td>10</td><td>Final</td><td>Final adds an email draft</td></tr>
+<tr><td>E08</td><td>mess mein breakfst kitne baje tak?</td><td>Hinglish + typo</td><td>10/10/10</td><td>10</td><td>10/10/10</td><td>10</td><td>Tie</td><td>Both correct, page 13</td></tr>
+<tr><td>E09</td><td>Hostel resident: park car outside main gate?</td><td>conflicting documents</td><td>5/0/10</td><td>5.0</td><td>0/0/10</td><td>3.3</td><td>Baseline</td><td>Final follows the 2019 handbook (wrong)</td></tr>
+<tr><td>E10</td><td>B.Tech alumnus joining MBA: discount? + health centre helpline</td><td>two questions</td><td>5/3/5</td><td>4.3</td><td>5/5/5</td><td>5.0</td><td>Final</td><td>Both miss the 10% alumni scholarship</td></tr>
+<tr><td>E11</td><td>BA LLB internship length → "and for MBA?"</td><td>follow-up (turn 2)</td><td>0/5/0</td><td>1.7</td><td>10/10/10</td><td>10</td><td>Final</td><td>Baseline lost the context</td></tr>
+<tr><td>E12</td><td>Friend from another college stays overnight in my room?</td><td>sounds personal</td><td>10/5/10</td><td>8.3</td><td>10/10/10</td><td>10</td><td>Final</td><td>Baseline gives a section, not a page</td></tr>
+<tr class="avg"><td colspan="3"><b>Average</b> (12 questions)</td><td><b>7.1/5.2/7.5</b></td><td><b>6.6</b></td><td><b>8.3/7.9/8.8</b></td><td><b>8.3</b></td><td><b>9 / 1 / 2</b></td><td>Wins / ties / losses for Final</td></tr>
 </table>
 
-<div class="two">
-<table class="data tot">
-<tr><th>Criterion (12 questions)</th><th>Baseline sum</th><th>Baseline avg /10</th><th>Final sum</th><th>Final avg /10</th></tr>
-<tr><td>Correct</td><td>85</td><td>7.1</td><td>100</td><td>8.3</td></tr>
-<tr><td>Source</td><td>63</td><td>5.2</td><td>95</td><td>7.9</td></tr>
-<tr><td>Behaviour</td><td>90</td><td>7.5</td><td>105</td><td>8.8</td></tr>
-<tr><td><b>Overall</b> (max 360)</td><td><b>238</b></td><td><b>6.6</b></td><td><b>300</b></td><td><b>8.3</b></td></tr>
-</table>
-<table class="data tot">
-<tr><th>Final vs Baseline</th><th>Wins</th><th>Ties</th><th>Losses</th></tr>
-<tr><td>Normal (E01-E05)</td><td>5</td><td>0</td><td>0</td></tr>
-<tr><td>Hard (E06-E12)</td><td>4</td><td>1</td><td>2</td></tr>
-<tr><td><b>All 12</b></td><td><b>9</b></td><td><b>1</b></td><td><b>2</b></td></tr>
-</table>
+<div class="chart">
+<svg viewBox="0 0 420 166" xmlns="http://www.w3.org/2000/svg" font-family="Calibri, Carlito, 'Segoe UI', Arial, sans-serif">
+<g stroke="#dddddd" stroke-width="0.8">
+<line x1="40" y1="20" x2="300" y2="20"/><line x1="40" y1="44" x2="300" y2="44"/><line x1="40" y1="68" x2="300" y2="68"/>
+<line x1="40" y1="92" x2="300" y2="92"/><line x1="40" y1="116" x2="300" y2="116"/>
+</g>
+<g font-size="11" fill="#444" text-anchor="end">
+<text x="35" y="144">0</text><text x="35" y="120">2</text><text x="35" y="96">4</text><text x="35" y="72">6</text>
+<text x="35" y="48">8</text><text x="35" y="24">10</text>
+</g>
+<rect x="56" y="54.8" width="32" height="85.2" fill="#9e9e9e"/><rect x="92" y="40.4" width="32" height="99.6" fill="#0D5C63"/>
+<rect x="146" y="77.6" width="32" height="62.4" fill="#9e9e9e"/><rect x="182" y="45.2" width="32" height="94.8" fill="#0D5C63"/>
+<rect x="236" y="50" width="32" height="90" fill="#9e9e9e"/><rect x="272" y="34.4" width="32" height="105.6" fill="#0D5C63"/>
+<line x1="40" y1="140" x2="300" y2="140" stroke="#333" stroke-width="1"/>
+<line x1="40" y1="20" x2="40" y2="140" stroke="#333" stroke-width="1"/>
+<g font-size="12" font-weight="bold" text-anchor="middle">
+<text x="72" y="50.8" fill="#444">7.1</text><text x="108" y="36.4" fill="#0D5C63">8.3</text>
+<text x="162" y="73.6" fill="#444">5.2</text><text x="198" y="41.2" fill="#0D5C63">7.9</text>
+<text x="252" y="46" fill="#444">7.5</text><text x="288" y="30.4" fill="#0D5C63">8.8</text>
+</g>
+<g font-size="12" fill="#111" text-anchor="middle">
+<text x="90" y="156">Correct</text><text x="180" y="156">Source</text><text x="270" y="156">Behaviour</text>
+</g>
+<rect x="316" y="44" width="12" height="12" fill="#9e9e9e"/><text x="334" y="54" font-size="12" fill="#111">M1 baseline</text>
+<rect x="316" y="66" width="12" height="12" fill="#0D5C63"/><text x="334" y="76" font-size="12" fill="#111">Final M3</text>
+</svg>
+<p class="caption">Average blind score per criterion (12 questions)</p>
 </div>
 
-**Reading.** The biggest single gain is the follow-up E11 (0/5/0 → 10/10/10): conversation memory turns "and for
-MBA?" into a full question. Source quality is the largest improvement overall (+2.7 points), because the final
-pipeline cites a page that the quote check has verified, where the baseline often gave only a section. The two
-losses are E06 (it answered for one programme instead of asking which one) and E09 (it followed an older document
-and gave a wrong answer); both are in Section 6.
+The largest single improvement is the follow-up E11 (0/5/0 → 10/10/10), where conversation memory converts “and for
+MBA?” into a full question. The biggest overall gain was in Source quality (+2.7 points), as the final version refers
+to a page that the quote check has verified, whereas the baseline often referred only to a section. The two losses
+are E06 (answered for one programme rather than asking which programme) and E09 (followed an older document and
+provided a wrong answer).
 
-**Secondary check.** Each run's automatic label check is stricter: it passes a row only if the action is right and
-the label's exact key-fact sentence is in a verified quote. M2 and Final both pass 7/12, on different rows. It
-under-counts correct answers (Final's E01 and E11 were correct on blind review but fail the string check), which is
-why the blind score is the primary measure.
+As a stricter second check, each run's automatic label check passes a row only if the action is right and the exact
+key-fact sentence is in a verified quote. M2 and the final version both pass 7/12, on different rows. It under-counts
+correct answers (E01 and E11 were correct on blind review but fail the string check), so our primary measure is the
+blind score.
 <!-- docs/m3_evaluation.md section d (M2 run m3_before_m2final_20261203-171018: 7/12; Final: 7/12). -->
 
-Demo inputs and all run outputs are in the repository (test-data/runs/).
+## 6. Limitations
 
-## 6. Known limitations and next fixes
-
-Safe defaults hold in our tests: another student's record is refused (Q23), ragging and harassment reports get the
-safety card (F25, F26), and uncovered questions get "not found" plus an email draft (E07).
+In our tests, the safe defaults held: other people's records are refused (Q23), ragging and harassment reports
+receive the safety card (F25, F26), and questions that are not covered by the documents are answered with "not found"
+and an email draft instead of a guess (E07). Where it still doesn't work:
 <!-- Sources: docs/m3_evaluation.md sections b and e (E06, E09, E10); docs/iteration_log.md C3 and C3b (Q09, F15,
-     D02, F25, F26, Q23; C3b: F15 fixed, F26 lost its card); E10 retrieval and E06 router reply:
+     F25, F26, Q23; C3b: F15 fixed, F26 lost its card); E10 retrieval and E06 router reply:
      test-data/runs/m3_after_final_20261204-003852/outputs.jsonl; 11 scanned PDFs: test-data/kb_manifest.csv
      (text_source "ocr"); 500 calls per key per day: CHANGELOG.md 2026-12-03. -->
 
-1. **E09, conflicting documents:** used the 2019 handbook over the 2024 Discipline Rules p7 (also F15) – fix: dated
-   sections + newest-document rule; fixed F15 in C3b, not shipped (that round lost F26's safety card).
-2. **E06 / D02, programme not asked:** E06 applied one programme's honours rule and an unsupported "7" – fix: code
-   enforces the programme question when no programme is known.
-3. **E10, second fact missed:** the 10% Alumni Scholarship (Scholarship Policy p3) was not found; all 8 sections came
-   from the fee structure page – fix: sections from more than one document.
-4. **Q09, quote answers a nearby question:** "yes" to a make-up exam, quoting the missed-exam procedure (p19), but
-   p21 allows none – fix: check that the quote's subject matches the question.
-5. **OCR text:** 11 scanned PDFs were converted with OCR, and the quote check compares against that text, not the
-   page – fix: spot-check pages that hold numbers; each answer already links the original PDF.
-6. **One scorer, small sets:** one blind team scorer; a 500-calls-per-day quota keeps sets small and the seen sets
-   guided changes, so the held-out 12 are the main result – fix: second scorer, larger held-out set.
+- **Conflicting documents (E09, F15):** it followed the handbook from 2019 over the 2024 Discipline Rules (p7). Fix:
+  dated sections plus a newest-document rule, which fixed F15 in testing, but was not shipped due to a loss of a
+  safety case in that round.
+- **Programme not asked (E06):** it used one programme's honours rule for all and added an unsupported "7". Fix:
+  enforce the programme question in code.
+- **Second fact missed (E10):** it missed the 10% Alumni Scholarship (Scholarship Policy p3) as all 8 sections were
+  from one page. Fix: get sections from multiple documents.
+- **Quote answers a nearby question (Q09):** it said "yes" to a make-up exam by quoting the missed-exam procedure
+  (p19), but p21 says none is allowed. Fix: ensure that the topic of the quote is the same as the question.
+- **Test limits:** the quote check compares against the OCR text of 11 scanned PDFs, there was one blind scorer, and
+  the test sets were small due to a 500 calls a day quota. Fix: spot-check numeric pages, add a second scorer and use
+  a larger held-out set.
 
-## 7. Team contribution
+## 7. Contribution
 
 <table class="data team">
 <tr><th>Name</th><th>Tasks</th><th>%</th></tr>
@@ -352,14 +370,14 @@ safety card (F25, F26), and uncovered questions get "not found" plus an email dr
 
 <!--
 RUBRIC CHECKLIST (checked after rendering: render.py reports 7 PDF pages = cover + 6)
-[x] 0-7 sections in exact order with those titles (0 = cover page; 1 Problem and users ... 7 Team contribution)
+[x] 0-7 sections in exact order with those titles (0 = cover page; 1 Problem and users ... 7 Contribution)
 [x] cover + <= 6 pages (cover + 6), A4, body 11 pt, headings 12 pt (prompt text 9 pt, tables 9.5 pt), margins 2 cm sides / 1.8 cm top-bottom
-[x] prompt sheet: ALL prompts in run order (P1, P2, P3), full text as text (not images), purpose for each, about 2 pages (mid page 2 to page 4)
+[x] prompt sheet: ALL prompts in run order (Step 1-3: P1, P2, P3), full text as text (not images), purpose for each
 [x] changes since M2: what / why / evidence (numbers + run folder) for each change
 [x] evaluation: 12 inputs, 7 hard, M1 baseline vs final, real blind scores in a table (not all 10/10: Final 0-10 per cell)
-[x] limitations: intro + 6 one-line items, real failure examples (E09/F15, E06/D02, E10, Q09) with fix
+[x] limitations: intro + 5 items, real failure examples (E09/F15, E06, E10, Q09) with fix
 [x] contribution table name/task/%
-[x] no staff names or personal emails; team members named with enrolment numbers by the team's choice; demo mailbox domain only
+[x] no staff names or personal emails apart from the course faculty on the cover; team members named with enrolment numbers by the team's choice; demo mailbox domain only
 [x] file name PE-B81-26_B81-93.pdf
 [x] every number from a named source (comments next to each number; survey figures: team student survey, n=71, Sept 2026)
 -->
